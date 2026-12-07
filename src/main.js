@@ -301,7 +301,7 @@ const workDir = () => path.join(dataDir(), 'claude-work');
 let lastLimit = null;
 
 function openDemandsSummary() {
-  const open = DATA.demands.filter(d => d.status !== 'feito');
+  const open = DATA.demands.filter(d => d.status !== 'feito' && !d.aprovar);
   if (!open.length) return 'Nenhuma demanda aberta registrada.';
   return open.slice(0, 25).map(d => `- [${d.prioridade}] ${d.titulo} (pediu: ${d.quem}${d.responsavel && !PROFILE.isMine(prof(), d.responsavel) ? `; quem faz: ${d.responsavel} (só acompanhar)` : ''}; frente: ${d.frente || '—'}; prazo: ${d.prazo || '—'})${d.descricao ? `\n  o que é: ${d.descricao.slice(0, 200)}` : ''}${d.obs ? `\n  observações: ${d.obs.slice(0, 200)}` : ''}`).join('\n');
 }
@@ -520,7 +520,7 @@ async function addDemands(text, { sessId = null, stage = () => {}, warnings = []
       titulo: it.titulo, prazo: it.prazo || '', proximo_passo: it.proximo_passo || '', responsavel: 'Eu', descricao: String(it.descricao || '').trim(), origem: String(it.trecho || '').trim().slice(0, 1200),
       quem: a.quem?.choice || it.quem || '—', frente: a.frente?.choice || it.frente || '', e_meu: a.e_meu?.choice || it.e_meu || 'sim',
       esforco: a.esforco ? ESFORCO(a.esforco.score) : (it.esforco || 'M'), prioridade: a.prioridade?.choice || it.prioridade || 'semana',
-      confianca: pct(a.prioridade?.confidence), motivo: r.a ? `JEV: ${pct(a.prioridade?.confidence) ?? '?'}% de confiança` : `prioridade definida pelo ${FAST()}`,
+      aprovar: true, confianca: pct(a.prioridade?.confidence), motivo: r.a ? `JEV: ${pct(a.prioridade?.confidence) ?? '?'}% de confiança` : `prioridade definida pelo ${FAST()}`,
     };
     if (item.e_meu === 'origem' && item.prioridade !== 'devolver') item.prioridade = 'devolver';
     DATA.demands.unshift(item); added.push(item);
@@ -563,7 +563,7 @@ async function runNip(sess, text, send, stage) {
 ## Contexto desta mensagem
 Hoje é ${hoje()}.
 Classificação da nova mensagem: tipo = ${tipo}.
-Demandas novas que JÁ entraram na lista, com a prioridade já definida (respeite essas prioridades, não invente outras):
+Demandas novas que entraram na lista aguardando a aprovação do usuário (ele aprova na lista; ao aprovar, viram task no WorkHub se estiver conectado), com a prioridade já definida (respeite essas prioridades, não invente outras):
 ${novas}
 
 Demandas abertas no hub:
@@ -836,8 +836,18 @@ ipcMain.handle('demands:update', (_e, { id, patch }) => {
   return DATA.demands;
 });
 ipcMain.handle('demands:add', (_e, item) => {
-  DATA.demands.unshift({ id: uid(), status: 'aberta', criadaEm: Date.now(), prioridade: 'semana', quem: 'eu', frente: '', ...item });
-  saveData(); return DATA.demands;
+  const { aprovar, workhub: _w, ...rest } = item || {};
+  const d = { id: uid(), status: 'aberta', criadaEm: Date.now(), prioridade: 'semana', quem: 'eu', frente: '', ...rest };
+  DATA.demands.unshift(d);
+  saveData();
+  if (workhubHandle) workhubHandle.autoSend(d); // feita à mão = já aprovada
+  return DATA.demands;
+});
+// Demanda sugerida pelo chat: aprovar = entra de vez na lista e vai para o WorkHub; descartar = some.
+ipcMain.handle('demands:approve', (_e, id) => {
+  const d = DATA.demands.find(x => x.id === id);
+  if (d && d.aprovar) { delete d.aprovar; d.aprovadaEm = Date.now(); saveData(); if (workhubHandle) workhubHandle.autoSend(d); }
+  return DATA.demands;
 });
 ipcMain.handle('demands:remove', (_e, id) => { DATA.demands = DATA.demands.filter(x => x.id !== id); saveData(); return DATA.demands; });
 ipcMain.handle('demands:clearDone', () => { DATA.demands = DATA.demands.filter(x => x.status !== 'feito'); saveData(); return DATA.demands; });
@@ -897,7 +907,7 @@ else {
     extrasHandle = extras.register({ ipcMain, clipboard, shell, net: require('electron').net, Notification, globalShortcut, safeStorage, getWin: () => win, getData: () => DATA, saveData, setMode, getMode: () => mode, dataDir,
       claudeRun: (o) => claude(o), MOCK, PR, prof, uid, warmVoice: () => { if (!MOCK) voice.warm(voiceRoot(), DATA.settings.voiceModel); },
       extraEvents: () => (workhubHandle ? workhubHandle.agendaEvents() : []) });
-    workhubHandle = workhub.register({ ipcMain, net: require('electron').net, safeStorage, getWin: () => win, getData: () => DATA, saveData, dataDir, MOCK, onMeetings: () => extrasHandle && extrasHandle.republish(), Notification, openExternal: (u) => { if (/^https:\/\//i.test(u)) shell.openExternal(u); } });
+    workhubHandle = workhub.register({ ipcMain, net: require('electron').net, safeStorage, getWin: () => win, getData: () => DATA, saveData, dataDir, MOCK, onMeetings: () => extrasHandle && extrasHandle.republish(), Notification, isMine: (n) => PROFILE.isMine(prof(), n), openExternal: (u) => { if (/^https:\/\//i.test(u)) shell.openExternal(u); } });
     // áudio do PC (loopback) para gravar reuniões, sem janela de escolha
     require('electron').session.defaultSession.setDisplayMediaRequestHandler((_req, cb) => {
       desktopCapturer.getSources({ types: ['screen'] }).then(src => cb(src[0] ? { video: src[0], audio: 'loopback' } : {})).catch(() => cb({}));
@@ -906,6 +916,8 @@ else {
     session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(['media', 'display-capture', 'notifications', 'clipboard-sanitized-write'].includes(perm)));
     session.defaultSession.setPermissionCheckHandler((_wc, perm) => ['media', 'display-capture', 'notifications', 'clipboard-sanitized-write'].includes(perm));
     setInterval(() => bgCheck(false), 4 * 60 * 60 * 1000);
+    // o boot desiste em 6 s; se não atualizou ao abrir, tenta de novo com mais tempo e avisa para reiniciar
+    if (!MOCK && BOOT().update && BOOT().update.status !== 'updated') setTimeout(() => bgCheck(false).catch(() => {}), 45000);
     if (process.env.ILHA_EXPAND) setTimeout(() => setMode('expanded', process.env.ILHA_EXPAND), 800);
     screen.on('display-metrics-changed', () => win && win.setBounds(boundsFor(mode)));
   });

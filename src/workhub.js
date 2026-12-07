@@ -31,6 +31,9 @@ function normalizeUrl(input) {
 const MOCK_CTX = {
   user: { id: 'u-1', name: 'Pessoa Teste', email: 'pessoa@exemplo.com' },
   workspaces: [
+    { id: 'w-0', name: 'Pessoal', slug: 'pessoal', role: 'owner', isPersonal: true, projects: [
+      { id: 'p-0', name: 'Minhas coisas', slug: 'minhas-coisas', color: '#64748B', canCreateTasks: true, subprojects: [], members: [{ id: 'u-1', name: 'Pessoa Teste' }], customFields: [] },
+    ] },
     { id: 'w-1', name: 'Equipe A', slug: 'equipe-a', role: 'member', projects: [
       { id: 'p-1', name: 'Projeto Alfa', slug: 'alfa', color: '#2563EB', canCreateTasks: true,
         subprojects: [{ id: 's-1', name: 'Site', canCreateTasks: true }, { id: 's-2', name: 'Evento', canCreateTasks: true }],
@@ -45,7 +48,7 @@ const MOCK_CTX = {
 };
 
 function register(ctx) {
-  const { ipcMain, net, safeStorage, getWin, getData, saveData, dataDir, MOCK, onMeetings, Notification, openExternal } = ctx;
+  const { ipcMain, net, safeStorage, getWin, getData, saveData, dataDir, MOCK, onMeetings, Notification, openExternal, isMine } = ctx;
   const D = () => getData();
   const tokenFile = () => path.join(dataDir(), 'ilha-workhub.bin');
   const send = (ch, p) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, p); };
@@ -104,6 +107,7 @@ function register(ctx) {
     if (route === '/api/integrations/v1/tasks' && method === 'POST') {
       const p = MOCK_CTX.workspaces.flatMap(w => w.projects).find(x => x.id === body.projectId);
       if (!p || !p.canCreateTasks) { const e = new Error('Sem permissão para esse projeto, subprojeto, responsável ou task.'); e.status = 403; throw e; }
+      (global.__whMockTasks ||= []).push(body);
       const id = 't-' + Math.random().toString(36).slice(2, 10);
       mockState.set(id, body.status || 'todo');
       return { id, created: true, workspaceId: body.workspaceId, projectId: p.id, projectSlug: p.slug, status: body.status || 'todo', isPrivate: !!body.isPrivate, url: `${DEFAULT_URL}/app/projetos/${p.slug}/tasks?task=${id}&workspace=${body.workspaceId}` };
@@ -149,6 +153,9 @@ function register(ctx) {
     sendTime: D().settings.whTime === true,
     notify: D().settings.whNotify !== false,
     pendingTime: (W().timeQueue || []).length,
+    autoSend: D().settings.whAuto !== false,
+    autoDest: W().autoDest || null,
+    pendingAuto: (W().autoQueue || []).length,
     sideErr: W().sideErr || '',
   });
 
@@ -252,6 +259,7 @@ function register(ctx) {
     let first = null;
     const step = async (fn) => { try { await fn(); } catch (e) { if (e.status === 401) throw e; first = first || e; } };
     await step(() => drain('timeQueue', (c) => api('POST', `/api/integrations/v1/tasks/${encodeURIComponent(c.taskId)}/time`, { startedAt: c.startedAt, endedAt: c.endedAt, notes: c.notes || undefined })));
+    await step(() => drain('autoQueue', sendQueued));
     await step(() => drain('captureQueue', (c) => api('POST', '/api/integrations/v1/capture', { title: c.title, description: c.description ? String(c.description).slice(0, 10000) : null, clientId: c.clientId })));
     await step(() => pullNotifications());
     if (first && !first.status) throw first; // sem internet: não adianta seguir
@@ -361,6 +369,12 @@ function register(ctx) {
     if (typeof p.captureNotes === 'boolean') s.whCapture = p.captureNotes;
     if (typeof p.sendNotes === 'boolean') s.whNotes = p.sendNotes;
     if (typeof p.sendTime === 'boolean') s.whTime = p.sendTime;
+    if (typeof p.autoSend === 'boolean') s.whAuto = p.autoSend;
+    if (p.autoDest === null) W().autoDest = null;
+    else if (p.autoDest && typeof p.autoDest === 'object') {
+      const ids = ['workspaceId', 'projectId', 'subprojectId'].map(k => String(p.autoDest[k] || ''));
+      if (ids.every(x => !x || /^[A-Za-z0-9-]{1,64}$/.test(x)) && ids[0] && ids[1]) W().autoDest = { workspaceId: ids[0], projectId: ids[1], subprojectId: ids[2] || null, isPrivate: !!p.autoDest.isPrivate };
+    }
     if (typeof p.notify === 'boolean') { s.whNotify = p.notify; if (p.notify) W().notifSince = ''; }
     saveData();
     return status();
@@ -388,23 +402,94 @@ function register(ctx) {
     };
     try {
       const r = await api('POST', '/api/integrations/v1/tasks', body);
-      const c = W().ctx || {};
-      const ws = (c.workspaces || []).find(w => w.id === body.workspaceId) || {};
-      const pr = (ws.projects || []).find(p => p.id === body.projectId) || {};
-      d.workhub = {
-        taskId: r.id, url: r.url, status: r.status, localStatus: d.status,
-        workspaceId: body.workspaceId, workspaceName: ws.name || '', projectId: body.projectId, projectName: pr.name || '',
-        isPrivate: !!r.isPrivate, sentAt: Date.now(), obsSent: String(d.obs || '').trim(),
-      };
+      linkDemand(d, body, r);
       if (remember !== false) {
         W().last = { workspaceId: body.workspaceId, projectId: body.projectId, subprojectId: body.subprojectId, assigneeId: body.assigneeId, isPrivate: body.isPrivate };
       }
       saveData();
-      // se a demanda já estava feita, a sincronização conclui a task também
-      if (d.status === 'feito') { d.workhub.localStatus = 'aberta'; scheduleSync(800); }
       return { demands: D().demands, task: r, existed: r.created === false };
     } catch (e) { return { error: friendly(e) }; }
   });
+
+  // Guarda o vínculo demanda -> task (envio manual ou automático).
+  function linkDemand(d, body, r) {
+    const c = W().ctx || {};
+    const ws = (c.workspaces || []).find(w => w.id === body.workspaceId) || {};
+    const pr = (ws.projects || []).find(p => p.id === body.projectId) || {};
+    d.workhub = {
+      taskId: r.id, url: r.url, status: r.status, localStatus: d.status,
+      workspaceId: body.workspaceId, workspaceName: ws.name || '', projectId: body.projectId, projectName: pr.name || '',
+      isPrivate: !!r.isPrivate, sentAt: Date.now(), obsSent: String(d.obs || '').trim(),
+    };
+    delete d.whErr;
+    // se a demanda já estava feita, a sincronização conclui a task também
+    if (d.status === 'feito') { d.workhub.localStatus = 'aberta'; scheduleSync(800); }
+  }
+
+  // ---------- envio automático (demanda aprovada ou criada à mão) ----------
+  // Destino: o escolhido em Config > WorkHub; senão o último usado no "Enviar ao WorkHub";
+  // senão o 1º projeto do Pessoal onde a pessoa pode criar tasks.
+  function autoDest(ctx) {
+    const wss = (ctx && ctx.workspaces) || [];
+    const ok = (dst) => {
+      if (!dst) return null;
+      const ws = wss.find(w => w.id === dst.workspaceId), p = ws && (ws.projects || []).find(x => x.id === dst.projectId);
+      if (!p || !p.canCreateTasks) return null;
+      const sub = dst.subprojectId && (p.subprojects || []).find(x => x.id === dst.subprojectId);
+      return { ws, p, subprojectId: sub ? sub.id : null, isPrivate: !!dst.isPrivate };
+    };
+    const personal = wss.find(w => w.isPersonal), first = personal && (personal.projects || []).find(p => p.canCreateTasks);
+    return ok(W().autoDest) || ok(W().last) || (first ? { ws: personal, p: first, subprojectId: null, isPrivate: false } : null);
+  }
+  function dueFromPrazo(prazo) {
+    const t = String(prazo || '').trim();
+    let y, m, d;
+    const iso = t.match(/^(\d{4})-(\d{2})-(\d{2})$/), br = t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/);
+    if (iso) [y, m, d] = [+iso[1], +iso[2], +iso[3]];
+    else if (br) {
+      const now = new Date(); [d, m] = [+br[1], +br[2]];
+      y = br[3] ? (br[3].length === 2 ? 2000 + +br[3] : +br[3]) : now.getFullYear();
+      if (!br[3] && new Date(y, m - 1, d) < new Date(now.getFullYear(), now.getMonth(), now.getDate())) y++;
+    } else return null;
+    const local = new Date(y, m - 1, d, 23, 59, 59);
+    if (isNaN(local) || local.getMonth() !== m - 1) return null;
+    const p2 = (n) => String(n).padStart(2, '0'), off = -local.getTimezoneOffset(), a = Math.abs(off);
+    return `${y}-${p2(m)}-${p2(d)}T23:59:59${off >= 0 ? '+' : '-'}${p2(Math.floor(a / 60))}:${p2(a % 60)}`;
+  }
+  function autoSend(d) {
+    if (!d || d.aprovar || (d.workhub && d.workhub.taskId) || D().settings.whAuto === false || !getToken() || !W().user) return false;
+    if (d.responsavel && isMine && !isMine(d.responsavel)) return false; // de outra pessoa: fica só aqui
+    const q = (W().autoQueue ||= []);
+    if (!q.some(x => x.id === d.id)) q.push({ id: d.id });
+    saveData(); scheduleSync(800);
+    return true;
+  }
+  async function sendQueued(c) {
+    const d = D().demands.find(x => x.id === c.id);
+    if (!d || d.aprovar || (d.workhub && d.workhub.taskId)) return; // apagada, voltou a pendente ou já enviada
+    const ctx = await loadContext();
+    const dst = autoDest(ctx);
+    if (!dst) { d.whErr = 'Escolha em Config > WorkHub para qual projeto vão as demandas novas.'; send('wh:demands', D().demands); return; }
+    const me = W().user && W().user.id;
+    const desc = [d.descricao, d.proximo_passo ? `Próximo passo: ${d.proximo_passo}` : '', d.origem ? `Pedido original:\n${d.origem}` : '', d.obs ? `Observações:\n${d.obs}` : ''].filter(Boolean).join('\n\n');
+    const body = {
+      workspaceId: dst.ws.id, projectId: dst.p.id, subprojectId: dst.subprojectId,
+      title: String(d.titulo || 'Demanda do Bit').trim().slice(0, 300), description: desc.slice(0, 20000),
+      status: 'todo', priority: PRIO_MAP[d.prioridade] || 'medium',
+      assigneeId: me && (dst.p.members || []).some(x => x.id === me) ? me : null,
+      dueAt: dueFromPrazo(d.prazo), dueHasTime: false, isPrivate: dst.isPrivate, customValues: {},
+      externalId: `bit:${d.id}`,
+    };
+    try {
+      const r = await api('POST', '/api/integrations/v1/tasks', body);
+      linkDemand(d, body, r);
+      send('wh:demands', D().demands);
+    } catch (e) {
+      // sem permissão ou campo obrigatório no projeto: fica o botão "Enviar ao WorkHub" com o aviso
+      if (e.status === 400 || e.status === 403 || e.status === 404) { d.whErr = `Não criei a task automaticamente: ${friendly(e)} Use "Enviar ao WorkHub".`; send('wh:demands', D().demands); }
+      throw e;
+    }
+  }
 
   ipcMain.handle('wh:unlink', (_e, demandId) => {
     const d = D().demands.find(x => x.id === demandId);
@@ -457,6 +542,7 @@ function register(ctx) {
 
   return {
     capture,
+    autoSend,
     // reuniões do WorkHub no formato da agenda do Bit (extras.js mescla com o ICS)
     agendaEvents() {
       if (!getToken() || !W().user) return [];

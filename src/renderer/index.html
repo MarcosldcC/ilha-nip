@@ -494,6 +494,12 @@
             <div class="f"><label for="whToken">Token pessoal <small>começa com whk_</small></label><input id="whToken" type="password" placeholder="cole o token gerado no WorkHub" autocomplete="off"><button class="link sm" type="button" id="whGetToken">Gerar um token no WorkHub</button></div>
           </div>
           <div class="checks">
+            <label><input type="checkbox" id="whAutoChk"> <span>Criar a task no WorkHub sozinho quando eu aprovar uma demanda do chat ou adicionar uma à mão</span></label>
+            <div class="wh-auto" id="whAutoBox">
+              <label class="lbl" for="whAutoDest">Vão para</label>
+              <select id="whAutoDest"><option value="">Carregando seus projetos…</option></select>
+              <label><input type="checkbox" id="whAutoPriv"> <span>Só para mim (task privada)</span></label>
+            </div>
             <label><input type="checkbox" id="whPull"> Quando a task for concluída no WorkHub, marcar a demanda como feita aqui</label>
             <label><input type="checkbox" id="whPush"> Quando eu concluir a demanda aqui, concluir a task no WorkHub</label>
             <label><input type="checkbox" id="whNotesChk"> <span>Quando eu escrever nas Observações de uma demanda ligada, mandar o texto novo como nota da task <span class="muted">(quem vê a task no WorkHub vê a nota)</span></span></label>

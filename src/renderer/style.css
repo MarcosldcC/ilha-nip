@@ -1513,3 +1513,19 @@ mark,.si mark{background:color-mix(in srgb,var(--yellow) 35%,transparent);color:
 .ev-note{flex-basis:100%;display:flex;flex-direction:column;gap:6px;padding-top:6px}
 .ev-note textarea{width:100%;resize:vertical;min-height:60px}
 .ev-note .row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+/* demandas sugeridas pelo chat: aguardando aprovação */
+.pend-grp{margin-bottom:6px}
+.pend-grp .grp-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pend-grp .grp-h .hint{font-weight:400}
+.pend-grp .grp-h .link{margin-left:auto}
+.ditem.pending{border:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.pend-dot{width:10px;height:10px;border-radius:50%;background:var(--accent);flex:none;margin:6px 5px 0}
+.pend-act{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dcard .ap{margin-top:6px}
+.ap-btns{display:inline-flex;gap:6px}
+.ap-st{font-size:11.5px;color:var(--muted)}
+.ap-st.ok{color:var(--green)}
+.as-ok{border:0;background:none;color:var(--accent);font:inherit;font-size:11.5px;cursor:pointer;padding:0 2px;text-decoration:underline}
+.wh-auto{display:flex;flex-direction:column;gap:6px;margin:0 0 6px 26px}
+.wh-auto select{max-width:420px}

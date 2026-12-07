@@ -287,7 +287,7 @@ api.onMode(({ mode, tab: t }) => {
 
 // ---------- barra recolhida ----------
 function renderBar() {
-  const open = S.demands.filter(d => d.status !== 'feito' && isMineD(d));
+  const open = S.demands.filter(d => d.status !== 'feito' && !d.aprovar && isMineD(d));
   const n = (p) => open.filter(d => d.prioridade === p).length;
   const chips = [];
   if (n('agora')) chips.push(`<span class="pchip agora">${n('agora')} agora</span>`);
@@ -310,7 +310,7 @@ function renderBar() {
 const ORDER = ['agora', 'hoje', 'semana', 'devolver', 'espera'];
 function sortDemands(list) { return [...list].sort((a, b) => ORDER.indexOf(a.prioridade) - ORDER.indexOf(b.prioridade) || (b.criadaEm || 0) - (a.criadaEm || 0)); }
 function renderTop() {
-  const top = sortDemands(S.demands.filter(d => d.status !== 'feito' && d.prioridade !== 'espera' && isMineD(d))).slice(0, 3);
+  const top = sortDemands(S.demands.filter(d => d.status !== 'feito' && !d.aprovar && d.prioridade !== 'espera' && isMineD(d))).slice(0, 3);
   $('#top3').innerHTML = top.length
     ? top.map(d => `<li><span class="dot ${d.prioridade}"></span><div><div class="t">${esc(d.titulo)}</div><div class="s">${esc(d.quem || '')}${d.prazo ? ' · ' + esc(d.prazo) : ''}${d.proximo_passo ? ' · ' + esc(d.proximo_passo) : ''}</div></div></li>`).join('')
     : `<li class="empty">Nenhuma demanda aberta. Fala pro Bit: "a Ana pediu o relatório até quinta".</li>`;
@@ -332,10 +332,38 @@ function renderModes(sel, target, list = MODES) {
 }
 function prefill(sel, text) { const t = $(sel); t.value = text; t.focus(); t.setSelectionRange(text.length, text.length); }
 
+// estado atual da demanda sugerida no chat: aguardando, aprovada ou descartada
+function approvalHTML(id) {
+  const cur = S.demands.find(x => x.id === id);
+  if (!cur) return '<span class="ap-st">descartada</span>';
+  if (!cur.aprovar) return `<span class="ap-st ok">aprovada${cur.workhub && cur.workhub.taskId ? ' · no WorkHub' : ''}</span>`;
+  return `<span class="ap-btns"><button type="button" class="btn sm primary" data-ap="ok">Aprovar</button><button type="button" class="btn sm" data-ap="no">Descartar</button></span>`;
+}
 function demandCard(d) {
   const p = PRIO[d.prioridade] || PRIO.semana;
-  return `<div class="dcard" style="--c:${p.c}"><span class="dot ${d.prioridade}"></span><div><div class="t">${esc(d.titulo)}</div><div class="s">${esc(d.quem)} · ${FRENTE[d.frente] ? esc(FRENTE[d.frente]) + ' · ' : ''}esforço ${esc(d.esforco)}${d.prazo ? ' · ' + esc(d.prazo) : ''}</div><div class="s">${esc(d.motivo || '')}</div></div><span class="prio">${p.label}</span></div>`;
+  return `<div class="dcard" data-id="${esc(d.id)}" style="--c:${p.c}"><span class="dot ${d.prioridade}"></span><div><div class="t">${esc(d.titulo)}</div><div class="s">${esc(d.quem)} · ${FRENTE[d.frente] ? esc(FRENTE[d.frente]) + ' · ' : ''}esforço ${esc(d.esforco)}${d.prazo ? ' · ' + esc(d.prazo) : ''}</div><div class="s">${esc(d.motivo || '')}</div><div class="ap">${approvalHTML(d.id)}</div></div><span class="prio">${p.label}</span></div>`;
 }
+// aprovar/descartar direto no chat ou no feed do início
+async function decideDemand(id, ok) {
+  S.demands = ok ? await api.approveDemand(id) : await api.removeDemand(id);
+  refresh(); refreshApprovals();
+}
+function refreshApprovals() {
+  $$('.dcard[data-id] .ap').forEach(el => { el.innerHTML = approvalHTML(el.closest('.dcard').dataset.id); });
+  $$('.as-pill.demanda[data-id]').forEach(el => { const a = el.querySelector('.as-ap'); if (a) a.outerHTML = pillApproval(el.dataset.id); });
+}
+function pillApproval(id) {
+  const cur = S.demands.find(x => x.id === id);
+  if (!cur || !cur.aprovar) return '<span class="as-ap"></span>';
+  return '<span class="as-ap"><button type="button" class="as-ok" data-ap="ok">aprovar</button></span>';
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ap]'); if (!b) return;
+  const host = b.closest('.dcard[data-id], .as-pill[data-id]'); if (!host) return;
+  e.stopPropagation(); b.disabled = true;
+  decideDemand(host.dataset.id, b.dataset.ap === 'ok');
+});
+window.refreshApprovals = refreshApprovals;
 function msgEl(m) {
   const el = document.createElement('div');
   el.className = `msg ${m.role}`;
@@ -646,7 +674,7 @@ const whenTxt = (t) => { const d = new Date(t), k = Math.round((new Date(t).setH
 function feedPill(f) {
   const ic = { lembrete: IC.bell, nota: IC.note, demanda: IC.check, foco: IC.timer, ui: IC.out }[f.tipo] || '';
   const sub = f.tipo === 'lembrete' ? (f.repeat && window.repLabel ? `${window.repLabel(f.repeat)} · ` : '') + whenTxt(f.at) : f.tipo === 'demanda' ? `${PRIO_L[f.prioridade] || ''}${f.quem && f.quem !== '—' ? ' · ' + f.quem : ''}` : f.tipo === 'nota' ? 'nota' : f.sub || '';
-  return `<span class="as-pill ${f.tipo}${f.undone ? ' undone' : ''}" data-id="${esc(f.id || '')}" data-t="${f.tipo}">${ic}<span>${esc(f.texto || '')}</span>${sub ? `<i>${esc(sub)}</i>` : ''}${f.id && !f.undone ? '<button type="button" class="as-undo" title="Desfazer">desfazer</button>' : f.undone ? '<i>desfeito</i>' : ''}</span>`;
+  return `<span class="as-pill ${f.tipo}${f.undone ? ' undone' : ''}" data-id="${esc(f.id || '')}" data-t="${f.tipo}">${ic}<span>${esc(f.texto || '')}</span>${sub ? `<i>${esc(sub)}</i>` : ''}${f.tipo === 'demanda' && f.id && !f.undone ? pillApproval(f.id) : ''}${f.id && !f.undone ? '<button type="button" class="as-undo" title="Desfazer">desfazer</button>' : f.undone ? '<i>desfeito</i>' : ''}</span>`;
 }
 function renderFeed() {
   const box = $('#asFeed'); if (!box) return;
@@ -789,23 +817,33 @@ function renderDemands() {
   const box = $('#demList');
   if (!S.demands.length) { box.innerHTML = `<div class="dem-empty">Lista vazia. As demandas aparecem aqui quando você manda algo no Copiloto, ou adicione à mão aí em cima.</div>`; return; }
   const groups = [...ORDER, 'feito'];
-  box.innerHTML = groups.map(g => {
-    const items = sortDemands(S.demands.filter(d => isMineD(d) && (g === 'feito' ? d.status === 'feito' : d.status !== 'feito' && d.prioridade === g)));
+  const pend = sortDemands(S.demands.filter(d => d.aprovar));
+  const pendHTML = pend.length ? `<div class="pend-grp"><div class="grp-h" style="--c:var(--accent)">Para aprovar <span class="n">${pend.length}</span><span class="hint">vieram do chat · revise e aprove${window.WH_AUTO ? ' (vira task no WorkHub)' : ''}</span>${pend.length > 1 ? '<button type="button" class="link" id="approveAll">Aprovar todas</button>' : ''}</div>${pend.map(itemHTML).join('')}</div>` : '';
+  box.innerHTML = pendHTML + groups.map(g => {
+    const items = sortDemands(S.demands.filter(d => !d.aprovar && isMineD(d) && (g === 'feito' ? d.status === 'feito' : d.status !== 'feito' && d.prioridade === g)));
     if (!items.length) return '';
     const p = PRIO[g] || { label: 'Feitas', c: 'var(--green)' };
     return `<div><div class="grp-h" style="--c:${p.c}">${p.label} <span class="n">${items.length}</span></div>${items.map(itemHTML).join('')}</div>`;
   }).join('');
-  const others = sortDemands(S.demands.filter(d => !isMineD(d) && d.status !== 'feito'));
+  const others = sortDemands(S.demands.filter(d => !d.aprovar && !isMineD(d) && d.status !== 'feito'));
   if (others.length) box.innerHTML += `<div class="others"><button type="button" class="grp-h others-h" id="othersTgl" style="--c:var(--faint)"><svg class="dchev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>De outras pessoas (só acompanhar) <span class="n">${others.length}</span></button>${showOthers ? others.map(itemHTML).join('') : ''}</div>`;
   const ot = $('#othersTgl'); if (ot) { ot.classList.toggle('open', showOthers); ot.addEventListener('click', () => { showOthers = !showOthers; renderDemands(); }); }
+  const aa = $('#approveAll');
+  if (aa) aa.addEventListener('click', async () => { for (const d of pend) S.demands = await api.approveDemand(d.id); refresh(); });
   $$('.ditem', box).forEach(el => {
     const id = el.dataset.id; const d = S.demands.find(x => x.id === id);
+    if (d.aprovar) {
+      el.querySelector('[data-a="approve"]').addEventListener('click', async () => { S.demands = await api.approveDemand(id); refresh(); });
+      el.querySelector('[data-a="reject"]').addEventListener('click', async () => { S.demands = await api.removeDemand(id); refresh(); });
+      el.querySelector('select').addEventListener('change', async (e) => { S.demands = await api.updateDemand(id, { prioridade: e.target.value }); refresh(); });
+    } else {
     el.querySelector('.check').addEventListener('click', async () => { S.demands = await api.updateDemand(id, { status: d.status === 'feito' ? 'aberta' : 'feito' }); refresh(); });
     el.querySelector('select').addEventListener('change', async (e) => { S.demands = await api.updateDemand(id, { prioridade: e.target.value }); refresh(); });
     el.querySelector('[data-a="ask"]').addEventListener('click', async () => { go('chat'); await openSession(nipSession().id); prefill('#chatInput', `Sobre a demanda "${d.titulo}" (${d.quem})${d.descricao ? ` — ${d.descricao}` : ''}${d.obs ? `\nObservações: ${d.obs}` : ''}\n`); });
     el.querySelector('[data-a="focus"]').addEventListener('click', () => { go('foco'); $('#focusDemand').value = id; });
     el.querySelector('[data-a="del"]').addEventListener('click', async () => { S.demands = await api.removeDemand(id); refresh(); });
     if (window.whBindItem) window.whBindItem(el, d);
+    }
     const box2 = el.querySelector('.ddesc');
     el.querySelector('.dtoggle').addEventListener('click', () => { box2.hidden = !box2.hidden; el.classList.toggle('open', !box2.hidden); OPEN_DEM[box2.hidden ? 'delete' : 'add'](id); });
     if (OPEN_DEM.has(id)) { box2.hidden = false; el.classList.add('open'); }
@@ -820,8 +858,8 @@ function renderDemands() {
 function itemHTML(d) {
   const p = PRIO[d.prioridade] || PRIO.semana;
   const opts = Object.entries(PRIO).map(([k, v]) => `<option value="${k}" ${k === d.prioridade ? 'selected' : ''}>${v.label}</option>`).join('');
-  return `<div class="ditem ${d.status === 'feito' ? 'done' : ''}" data-id="${d.id}">
-    <button class="check" title="Marcar como feita"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button>
+  return `<div class="ditem ${d.status === 'feito' ? 'done' : ''}${d.aprovar ? ' pending' : ''}" data-id="${esc(d.id)}">
+    ${d.aprovar ? '<span class="pend-dot" aria-hidden="true"></span>' : '<button class="check" title="Marcar como feita"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button>'}
     <div class="dmain"><button type="button" class="t dtoggle" title="Ver o que é esta demanda">${esc(d.titulo)}<svg class="dchev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
       <div class="meta"><span class="tag" style="color:${p.c}">${p.label}</span>${d.quem ? `<span class="tag">${esc(d.quem)}</span>` : ''}${FRENTE[d.frente] ? `<span class="tag">${esc(FRENTE[d.frente])}</span>` : ''}${d.esforco ? `<span class="tag">${esc(d.esforco)}</span>` : ''}${d.prazo ? `<span class="tag">prazo: ${esc(d.prazo)}</span>` : ''}${d.e_meu === 'origem' ? `<span class="tag" style="color:var(--purple)">de outra pessoa/área</span>` : ''}${window.whTagHTML ? window.whTagHTML(d) : ''}</div>
       ${d.descricao ? `<div class="dsum">${esc(d.descricao)}</div>` : ''}${d.obs ? `<div class="dobs">${IC.note}<span>${esc(d.obs)}</span></div>` : ''}
@@ -840,12 +878,14 @@ function itemHTML(d) {
         <span class="muted dsaved"></span>
       </div>
     </div>
-    <div class="act"><select title="Prioridade">${opts}</select>
+    ${d.aprovar ? `<div class="act pend-act"><select title="Prioridade">${opts}</select>
+      <button type="button" class="btn sm primary" data-a="approve" aria-label="Aprovar a demanda ${esc(d.titulo)}">Aprovar</button>
+      <button type="button" class="btn sm" data-a="reject" aria-label="Descartar a demanda ${esc(d.titulo)}">Descartar</button></div></div>` : `<div class="act"><select title="Prioridade">${opts}</select>
       <button class="mini" data-a="ask" title="Perguntar ao Copiloto"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg></button>
       ${window.whButtonHTML ? window.whButtonHTML(d) : ''}
       <button class="mini" data-a="focus" title="Focar nisso"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l2 2"/></svg></button>
       <button class="mini" data-a="del" title="Remover"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
-    </div></div>`;
+    </div></div>`}`;
 }
 $('#addForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -854,7 +894,7 @@ $('#addForm').addEventListener('submit', async (e) => {
   $('#addTitle').value = ''; refresh();
 });
 $('#clearDone').addEventListener('click', async () => { S.demands = await api.clearDone(); refresh(); });
-function refresh() { renderBar(); renderTop(); if (tab === 'demandas') renderDemands(); renderFocusSelect(); }
+function refresh() { renderBar(); renderTop(); if (tab === 'demandas') renderDemands(); renderFocusSelect(); refreshApprovals(); }
 window.refreshDemands = refresh;
 window.getS = () => S;
 
@@ -909,7 +949,7 @@ function focusTarget() {
 }
 function renderFocusSelect() {
   const sel = $('#focusDemand'); const cur = sel.value;
-  const open = sortDemands(S.demands.filter(d => d.status !== 'feito'));
+  const open = sortDemands(S.demands.filter(d => d.status !== 'feito' && !d.aprovar));
   const linked = new Set(open.map(d => d.workhub && d.workhub.taskId).filter(Boolean));
   const wh = window.WH_TIME ? ((window.WH_MINE || {}).tasks || []).filter(t => !linked.has(t.id)).slice(0, 40) : [];
   sel.innerHTML = '<option value="">Nada específico</option>'

@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('ilha', {
   updateSession: (id, patch) => ipcRenderer.invoke('sessions:update', { id, patch }),
   deleteSession: (id) => ipcRenderer.invoke('sessions:delete', id),
   clearSession: (id) => ipcRenderer.invoke('sessions:clear', id),
+  approveDemand: (id) => ipcRenderer.invoke('demands:approve', id),
   updateDemand: (id, patch) => ipcRenderer.invoke('demands:update', { id, patch }),
   addDemand: (item) => ipcRenderer.invoke('demands:add', item),
   removeDemand: (id) => ipcRenderer.invoke('demands:remove', id),

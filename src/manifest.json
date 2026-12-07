@@ -1,8 +1,8 @@
 {
-  "version": "1.24.0",
+  "version": "1.24.1",
   "minShell": 1,
-  "date": "2026-12-07T18:20:49.474Z",
-  "notes": "WorkHub: foco vira horas na task, notificações do WorkHub no Windows e nota direto na ata da reunião",
+  "date": "2026-12-07T21:50:39.720Z",
+  "notes": "Demandas do chat pedem aprovação e, ao aprovar ou adicionar à mão, viram task no WorkHub sozinhas; atualização ao abrir mais confiável",
   "files": [
     {
       "path": "assets/icon.png",
@@ -30,11 +30,11 @@
     },
     {
       "path": "main.js",
-      "sha256": "ac30f8283a045511796f10530d20e4a670e48b75b314270f12cd5ac81e652c67"
+      "sha256": "7e43dcc62c9a4a0485516745deaa70ddda354f071c218954a21524857a171f74"
     },
     {
       "path": "preload.js",
-      "sha256": "a7a6157a53fb765f5c573ac9ec5832f022ba9416fc81664ced6ec9faff88e8fe"
+      "sha256": "62fac0ab1f0d8bf06361ca774add3b478d8cd0619f84c2cb1788a2e8b9636de4"
     },
     {
       "path": "profile.js",
@@ -46,7 +46,7 @@
     },
     {
       "path": "renderer/app.js",
-      "sha256": "088ed2120def2608ffcaea555e622e6c3c8910a152c7a37fdb658beaca8ab014"
+      "sha256": "43e57c18288e61865e033014029f07ef54bf767c31558e7740b210b9552f6e54"
     },
     {
       "path": "renderer/calc.js",
@@ -58,11 +58,11 @@
     },
     {
       "path": "renderer/index.html",
-      "sha256": "825bff971a6063f61534e4f622261198e75f5b17222c77f6b111575e8aad5f62"
+      "sha256": "18f0a4d4b9892d0f06a72059a58d3f09739d9cf84dc6cd4e51ecbee7e16ee27c"
     },
     {
       "path": "renderer/style.css",
-      "sha256": "6727cb608ce918e7aa70a541f5aac2c8ea838d911bc4645dc0bb2472b192b254"
+      "sha256": "9af9638f867fe3e4ce1e09b892ae9bcb7424453903c8bf10db12291671cc2764"
     },
     {
       "path": "renderer/tools.js",
@@ -102,7 +102,7 @@
     },
     {
       "path": "renderer/workhub.js",
-      "sha256": "fbf4dc72068cd888089e33da88d592aae3d8be0063951623c60668174451f3f9"
+      "sha256": "f5091550fd23018f76c5ff6be95b1383a7d73381945245f8fdc1bad32f3f37d0"
     },
     {
       "path": "tools.js",
@@ -118,7 +118,7 @@
     },
     {
       "path": "workhub.js",
-      "sha256": "959ed43a4e023c5ec73f47d2d0c84ccd3170803a32fc101be1324ab84ff42c32"
+      "sha256": "7e1e8f186cc339724d3edac2c902fad2a06d1ec8822e61657130757e4378bba6"
     }
   ]
 }

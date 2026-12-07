@@ -11,6 +11,7 @@
   // ---------- selo e botão no card da demanda ----------
   window.whTagHTML = (d) => {
     const w = d.workhub;
+    if ((!w || !w.taskId) && d.whErr && connected()) return `<span class="tag wh-tag gone" title="${esc(d.whErr)}">WorkHub: não enviada</span>`;
     if (!w || !w.taskId) return '';
     if (w.gone) return `<span class="tag wh-tag gone" title="A task foi apagada no WorkHub ou você perdeu o acesso">WorkHub: removida</span>`;
     const where = [w.projectName, ST_LABEL[w.status] || w.status].filter(Boolean).join(' · ');
@@ -31,6 +32,7 @@
   function renderConn() {
     const tOn = !!(WH.status && WH.status.connected && WH.status.sendTime);
     if (tOn !== !!window.WH_TIME) { window.WH_TIME = tOn; window.renderFocusSelect && window.renderFocusSelect(); }
+    window.WH_AUTO = !!(WH.status && WH.status.connected && WH.status.autoSend);
     const s = WH.status || {};
     const box = $('#whConn'); if (!box) return;
     if (s.connected) {
@@ -50,7 +52,36 @@
     $('#whPull').checked = WH.status.pullDone; $('#whPush').checked = WH.status.pushDone;
     $('#whCaptureChk').checked = !!WH.status.captureNotes; $('#whNotesChk').checked = !!WH.status.sendNotes; $('#whAgendaChk').checked = !!WH.status.sendAgenda; $('#whTimeChk').checked = !!WH.status.sendTime; $('#whNotifyChk').checked = WH.status.notify !== false;
     renderConn();
+    fillAuto();
   };
+
+  // Config > WorkHub: envio automático e destino
+  async function fillAuto() {
+    const s = WH.status || {};
+    $('#whAutoChk').checked = s.autoSend !== false;
+    $('#whAutoBox').hidden = !s.connected || s.autoSend === false;
+    $('#whAutoPriv').checked = !!(s.autoDest && s.autoDest.isPrivate);
+    if (!s.connected) return;
+    const r = await api.whContext({});
+    const sel = $('#whAutoDest');
+    if (r.error) { sel.innerHTML = opt('', 'Não consegui carregar os projetos', true); return; }
+    const cur = s.autoDest ? [s.autoDest.workspaceId, s.autoDest.projectId, s.autoDest.subprojectId || ''].join('|') : '';
+    const rows = [];
+    for (const ws of r.context.workspaces || []) for (const p of ws.projects || []) {
+      if (p.canCreateTasks) rows.push([[ws.id, p.id, ''].join('|'), `${ws.name} › ${p.name}`]);
+      for (const sp of p.subprojects || []) if (sp.canCreateTasks) rows.push([[ws.id, p.id, sp.id].join('|'), `${ws.name} › ${p.name} › ${sp.name}`]);
+    }
+    sel.innerHTML = opt('', 'Automático (último destino que usei; senão meu Pessoal)', !cur) + rows.map(([v, l]) => opt(v, l, v === cur)).join('');
+  }
+  async function saveAuto() {
+    const v = $('#whAutoDest').value;
+    const [workspaceId, projectId, subprojectId] = v.split('|');
+    WH.status = await api.whPrefs({ autoDest: v ? { workspaceId, projectId, subprojectId: subprojectId || null, isPrivate: $('#whAutoPriv').checked } : null });
+    renderConn();
+  }
+  $('#whAutoChk').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ autoSend: e.target.checked }); renderConn(); $('#whAutoBox').hidden = !e.target.checked; msg(e.target.checked ? 'Demandas aprovadas e as que você adicionar viram task no WorkHub.' : 'Envio automático desligado: use "Enviar ao WorkHub" em cada demanda.'); });
+  $('#whAutoDest').addEventListener('change', saveAuto);
+  $('#whAutoPriv').addEventListener('change', saveAuto);
   const msg = (t) => { $('#whMsg').textContent = t; if (t) setTimeout(() => { if ($('#whMsg').textContent === t) $('#whMsg').textContent = ''; }, 5000); };
 
   $('#whGetToken').addEventListener('click', () => {
