@@ -1,8 +1,8 @@
 {
-  "version": "1.21.1",
+  "version": "1.22.0",
   "minShell": 1,
-  "date": "2026-11-27T19:11:40.304Z",
-  "notes": "Nome do copiloto e do perfil salvam de primeira (e salvar o perfil não apaga mais o nome do copiloto)",
+  "date": "2026-12-07T12:00:26.078Z",
+  "notes": "Integração com o WorkHub: enviar demandas como tasks (equipe, projeto, subprojeto, responsável, campos, task privada) e sincronizar o status nos dois sentidos",
   "files": [
     {
       "path": "assets/icon.png",
@@ -30,11 +30,11 @@
     },
     {
       "path": "main.js",
-      "sha256": "b91459eff1b3c8859ba7d9567c01ff283c49507802afbce3e0cf72a23f8be8de"
+      "sha256": "24c526ad7bd787978c01924d26a4cde33209b5a2f3f609438ced6746597487a0"
     },
     {
       "path": "preload.js",
-      "sha256": "cedd017a8e1405db9ce050a6c71efa6aaee07a5a74339e6f32011363a3a5ca9b"
+      "sha256": "b716df1b3aef0b42b94510ec43fbc277f5c8341f19a0861e0b4de7b08295e662"
     },
     {
       "path": "profile.js",
@@ -46,7 +46,7 @@
     },
     {
       "path": "renderer/app.js",
-      "sha256": "1567b18dab5011a1a9a5c252456f443bf78e3fd758c84b19d627d0b7f9e5a7b5"
+      "sha256": "86d5a85f8c64de1c9e14d2f2776c573c26bdd974a92902f54c5913004e1eafcb"
     },
     {
       "path": "renderer/calc.js",
@@ -58,11 +58,11 @@
     },
     {
       "path": "renderer/index.html",
-      "sha256": "074ff7849ec5359c7ef45c88772f98b63a2ace3c3bd7fd54c7f3e74fa0df48c5"
+      "sha256": "22efc7213cc1225a4f73c31836297a228c7e12fe4b6c16595435ce14833ff3c3"
     },
     {
       "path": "renderer/style.css",
-      "sha256": "76c74275417c84225c46e7e72ba0c6944e23e7cb5fab8b0d5d7e348bc9c39c36"
+      "sha256": "d2180109aef68265322bf4603971efb9ddcd28ba9a396eb872e659b437043536"
     },
     {
       "path": "renderer/tools.js",
@@ -101,6 +101,10 @@
       "sha256": "fd50b9643b9befb600e45370c367e0f4dfec4b3958c590c51e986a2480617add"
     },
     {
+      "path": "renderer/workhub.js",
+      "sha256": "125d47a23f98bdace47a258ba6752ab0c91b5aaa5f5b522f6f5d47585c4002e8"
+    },
+    {
       "path": "tools.js",
       "sha256": "835a5b50ed2b094650df571804294b31be6942f4d6b94526c3ec3a33cddc6715"
     },
@@ -111,6 +115,10 @@
     {
       "path": "voice.js",
       "sha256": "43c456c64e2a92f4b3c9a0e0014ce775e4ec6c1f1e62ddd99b817cbce11d9cff"
+    },
+    {
+      "path": "workhub.js",
+      "sha256": "6cc26941c18f7c30c44f9cc2b2030c06b1c937c9c0a2f0e0c39ad81c6c9a9bdf"
     }
   ]
 }

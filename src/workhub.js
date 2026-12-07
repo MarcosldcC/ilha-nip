@@ -1,0 +1,294 @@
+// Integração com o WorkHub: envia demandas como tasks e sincroniza o status (ida e volta).
+// Só aparece para quem conectar (Config > WorkHub). Tudo pessoal fica neste PC:
+//  - token pessoal (whk_…) criptografado pelo Windows (safeStorage) em ilha-workhub.bin
+//  - endereço, usuário e cache de projetos em DATA.workhub
+//  - vínculo demanda -> task em demand.workhub = { taskId, url, status, localStatus, ... }
+// O token age com as permissões da pessoa no WorkHub; o WorkHub decide o que ela pode ver e criar.
+const fs = require('fs');
+const path = require('path');
+
+const DEFAULT_URL = 'https://workhub-khaki.vercel.app';
+const TOKEN_RE = /^whk_[A-Za-z0-9_-]{40,64}$/;
+const SYNC_EVERY = 5 * 60 * 1000;
+const CTX_TTL = 10 * 60 * 1000;
+const TIMEOUT = 15000;
+
+// Bit -> WorkHub
+const PRIO_MAP = { agora: 'urgent', hoje: 'high', semana: 'medium', espera: 'low', devolver: 'low' };
+
+function normalizeUrl(input) {
+  let s = String(input || '').trim();
+  if (!s) return DEFAULT_URL;
+  if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+  let u;
+  try { u = new URL(s); } catch { return null; }
+  const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+  if (u.protocol !== 'https:' && !(local && u.protocol === 'http:')) return null;
+  return u.origin;
+}
+
+// ---------- respostas simuladas (ILHA_MOCK=1) ----------
+const MOCK_CTX = {
+  user: { id: 'u-1', name: 'Pessoa Teste', email: 'pessoa@exemplo.com' },
+  workspaces: [
+    { id: 'w-1', name: 'Equipe A', slug: 'equipe-a', role: 'member', projects: [
+      { id: 'p-1', name: 'Projeto Alfa', slug: 'alfa', color: '#2563EB', canCreateTasks: true,
+        subprojects: [{ id: 's-1', name: 'Site', canCreateTasks: true }, { id: 's-2', name: 'Evento', canCreateTasks: true }],
+        members: [{ id: 'u-1', name: 'Pessoa Teste' }, { id: 'u-2', name: 'Ana' }, { id: 'u-3', name: 'Bruno' }],
+        customFields: [{ id: 'cf-1', name: 'Cliente', type: 'text', options: [], required: true }, { id: 'cf-2', name: 'Canal', type: 'single_select', options: ['E-mail', 'WhatsApp'], required: false }] },
+      { id: 'p-2', name: 'Projeto Beta (só leitura)', slug: 'beta', color: '#7C3AED', canCreateTasks: false, subprojects: [], members: [], customFields: [] },
+    ] },
+    { id: 'w-2', name: 'Equipe B', slug: 'equipe-b', role: 'admin', projects: [
+      { id: 'p-3', name: 'Operação', slug: 'operacao', color: '#16A34A', canCreateTasks: true, subprojects: [], members: [{ id: 'u-1', name: 'Pessoa Teste' }], customFields: [] },
+    ] },
+  ],
+};
+
+function register(ctx) {
+  const { ipcMain, net, safeStorage, getWin, getData, saveData, dataDir, MOCK } = ctx;
+  const D = () => getData();
+  const tokenFile = () => path.join(dataDir(), 'ilha-workhub.bin');
+  const send = (ch, p) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, p); };
+  const mockState = new Map(); // taskId -> status (só no MOCK)
+  if (MOCK) global.__whMock = mockState; // testes simulam mudanças feitas no WorkHub
+
+  D().workhub ||= {};
+  const W = () => D().workhub;
+
+  function getToken() {
+    if (MOCK && W().mockToken) return W().mockToken;
+    try {
+      const buf = fs.readFileSync(tokenFile());
+      return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString('utf8');
+    } catch { return ''; }
+  }
+  function setToken(t) {
+    if (MOCK) { W().mockToken = t || ''; return; }
+    fs.mkdirSync(dataDir(), { recursive: true });
+    if (!t) { try { fs.unlinkSync(tokenFile()); } catch {} return; }
+    fs.writeFileSync(tokenFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(t) : Buffer.from(t, 'utf8'));
+  }
+  const baseUrl = () => W().url || DEFAULT_URL;
+
+  function friendly(e) {
+    if (e.status === 401) return 'O token do WorkHub é inválido, expirou ou foi revogado (trocar a senha do WorkHub também revoga). Gere outro em Configurações > Integrações.';
+    if (e.status === 403) return e.message || 'Sem permissão no WorkHub para isso.';
+    if (e.name === 'AbortError') return 'O WorkHub não respondeu (sem internet?).';
+    if (e.status) return e.message || `WorkHub respondeu com erro ${e.status}.`;
+    return 'Não consegui falar com o WorkHub (sem internet ou endereço errado?).';
+  }
+
+  async function api(method, route, body, { token = getToken(), url = baseUrl() } = {}) {
+    if (MOCK) return mockApi(method, route, body);
+    if (!token) { const e = new Error('Conecte o WorkHub em Config > WorkHub.'); e.status = 401; throw e; }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT);
+    try {
+      const r = await net.fetch(url + route, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'Bit' },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: ctrl.signal,
+        cache: 'no-store',
+      });
+      let j = null;
+      try { j = await r.json(); } catch {}
+      if (!r.ok) { const e = new Error((j && j.error) || ''); e.status = r.status; throw e; }
+      return j;
+    } finally { clearTimeout(timer); }
+  }
+
+  async function mockApi(method, route, body) {
+    await new Promise(r => setTimeout(r, 250));
+    if (route === '/api/integrations/v1/context') return MOCK_CTX;
+    if (route === '/api/integrations/v1/tasks' && method === 'POST') {
+      const p = MOCK_CTX.workspaces.flatMap(w => w.projects).find(x => x.id === body.projectId);
+      if (!p || !p.canCreateTasks) { const e = new Error('Sem permissão para esse projeto, subprojeto, responsável ou task.'); e.status = 403; throw e; }
+      const id = 't-' + Math.random().toString(36).slice(2, 10);
+      mockState.set(id, body.status || 'todo');
+      return { id, created: true, workspaceId: body.workspaceId, projectId: p.id, projectSlug: p.slug, status: body.status || 'todo', isPrivate: !!body.isPrivate, url: `${DEFAULT_URL}/app/projetos/${p.slug}/tasks?task=${id}&workspace=${body.workspaceId}` };
+    }
+    if (route === '/api/integrations/v1/tasks/states') return { tasks: body.ids.filter(id => mockState.has(id)).map(id => ({ id, status: mockState.get(id) })) };
+    const m = route.match(/^\/api\/integrations\/v1\/tasks\/([^/]+)$/);
+    if (m && method === 'PATCH') { mockState.set(m[1], body.status); return { id: m[1], status: body.status }; }
+    throw Object.assign(new Error('rota simulada desconhecida'), { status: 404 });
+  }
+
+  const status = () => ({
+    connected: !!getToken() && !!W().user,
+    url: baseUrl(),
+    defaultUrl: DEFAULT_URL,
+    user: W().user || null,
+    lastSync: W().lastSync || 0,
+    syncErr: W().syncErr || '',
+    linked: D().demands.filter(d => d.workhub && d.workhub.taskId && !d.workhub.gone).length,
+    pullDone: D().settings.whPullDone !== false,
+    pushDone: D().settings.whPushDone !== false,
+  });
+
+  async function loadContext(force = false) {
+    if (!force && W().ctx && Date.now() - (W().ctxAt || 0) < CTX_TTL) return W().ctx;
+    const c = await api('GET', '/api/integrations/v1/context');
+    W().ctx = c; W().ctxAt = Date.now(); W().user = c.user || null; saveData();
+    return c;
+  }
+
+  // ---------- sincronização (ida e volta) ----------
+  let syncing = null, syncTimer = null;
+  const linked = () => D().demands.filter(d => d.workhub && d.workhub.taskId && !d.workhub.gone);
+  const wantRemote = (d) => (d.status === 'feito' ? 'done' : 'todo');
+
+  async function sync() {
+    if (syncing) return syncing;
+    syncing = (async () => {
+      if (!getToken() || !W().user) return status();
+      const list = linked();
+      if (!list.length) { W().lastSync = Date.now(); W().syncErr = ''; saveData(); return status(); }
+      let changed = false;
+      try {
+        for (let i = 0; i < list.length; i += 200) {
+          const chunk = list.slice(i, i + 200);
+          const r = await api('POST', '/api/integrations/v1/tasks/states', { ids: chunk.map(d => d.workhub.taskId) });
+          const byId = new Map((r.tasks || []).map(t => [t.id, t]));
+          for (const d of chunk) {
+            const w = d.workhub, t = byId.get(w.taskId);
+            if (!t) { w.gone = true; changed = true; continue; } // apagada no WorkHub ou sem acesso
+            const remoteChanged = t.status !== w.status;
+            const localChanged = d.status !== w.localStatus;
+            if (localChanged && !remoteChanged && status().pushDone) {
+              const target = wantRemote(d);
+              const isDone = t.status === 'done';
+              if ((target === 'done') !== isDone) {
+                try { const p = await api('PATCH', `/api/integrations/v1/tasks/${encodeURIComponent(w.taskId)}`, { status: target }); t.status = p.status; }
+                catch (e) { if (e.status !== 403) throw e; w.pushErr = friendly(e); }
+              }
+            } else if (remoteChanged && status().pullDone) {
+              if (t.status === 'done' && d.status !== 'feito') { d.status = 'feito'; d.feitaEm = Date.now(); changed = true; }
+              else if (t.status !== 'done' && w.status === 'done' && d.status === 'feito') { d.status = 'aberta'; delete d.feitaEm; changed = true; }
+            }
+            if (t.url) w.url = t.url;
+            if (w.status !== t.status || w.localStatus !== d.status) changed = true;
+            w.status = t.status; w.localStatus = d.status; w.syncedAt = Date.now();
+          }
+        }
+        W().syncErr = '';
+      } catch (e) {
+        W().syncErr = friendly(e);
+        if (e.status === 401) W().user = null;
+      }
+      W().lastSync = Date.now();
+      saveData();
+      if (changed) send('wh:demands', D().demands);
+      send('wh:status', status());
+      return status();
+    })();
+    try { return await syncing; } finally { syncing = null; }
+  }
+  function scheduleSync(ms = 2500) { clearTimeout(syncTimer); syncTimer = setTimeout(() => { sync().catch(() => {}); }, ms); }
+  const loop = setInterval(() => { sync().catch(() => {}); }, SYNC_EVERY);
+  setTimeout(() => { sync().catch(() => {}); }, 20000);
+
+  // ---------- IPC ----------
+  ipcMain.handle('wh:status', () => status());
+
+  ipcMain.handle('wh:connect', async (_e, { url, token } = {}) => {
+    const u = normalizeUrl(url);
+    if (!u) return { error: 'Endereço inválido. Use o link do WorkHub com https://.' };
+    const t = String(token || '').trim();
+    if (t && !TOKEN_RE.test(t)) return { error: 'Esse não parece um token do WorkHub (começa com whk_).' };
+    const useToken = t || getToken();
+    if (!useToken) return { error: 'Cole o token gerado no WorkHub.' };
+    try {
+      const c = MOCK ? MOCK_CTX : await api('GET', '/api/integrations/v1/context', null, { token: useToken, url: u });
+      W().url = u; if (t) setToken(t);
+      W().ctx = c; W().ctxAt = Date.now(); W().user = c.user || null; W().syncErr = '';
+      saveData();
+      scheduleSync(500);
+      return { status: status(), context: c };
+    } catch (e) { return { error: friendly(e) }; }
+  });
+
+  ipcMain.handle('wh:disconnect', () => {
+    setToken(''); W().user = null; W().ctx = null; W().ctxAt = 0; W().syncErr = '';
+    saveData();
+    return status();
+  });
+
+  ipcMain.handle('wh:context', async (_e, { force } = {}) => {
+    try { return { context: await loadContext(!!force) }; }
+    catch (e) { if (e.status === 401) { W().user = null; saveData(); } return { error: friendly(e), status: status() }; }
+  });
+
+  ipcMain.handle('wh:prefs', (_e, p = {}) => {
+    const s = D().settings;
+    if (typeof p.pullDone === 'boolean') s.whPullDone = p.pullDone;
+    if (typeof p.pushDone === 'boolean') s.whPushDone = p.pushDone;
+    saveData();
+    return status();
+  });
+
+  // Envia uma demanda como task. A pessoa revisa tudo no formulário antes (aprovação humana).
+  ipcMain.handle('wh:send', async (_e, { demandId, task, remember } = {}) => {
+    const d = D().demands.find(x => x.id === demandId);
+    if (!d) return { error: 'Demanda não encontrada.' };
+    if (!task || !task.workspaceId || !task.projectId || !String(task.title || '').trim()) return { error: 'Escolha o projeto e preencha o título.' };
+    const body = {
+      workspaceId: task.workspaceId,
+      projectId: task.projectId,
+      subprojectId: task.subprojectId || null,
+      title: String(task.title).trim().slice(0, 300),
+      description: String(task.description || '').slice(0, 20000),
+      status: task.status === 'in_progress' ? 'in_progress' : 'todo',
+      priority: ['low', 'medium', 'high', 'urgent'].includes(task.priority) ? task.priority : (PRIO_MAP[d.prioridade] || 'medium'),
+      assigneeId: task.assigneeId || null,
+      dueAt: task.dueAt || null,
+      dueHasTime: !!task.dueHasTime,
+      isPrivate: !!task.isPrivate,
+      customValues: task.customValues || {},
+      externalId: `bit:${d.id}`,
+    };
+    try {
+      const r = await api('POST', '/api/integrations/v1/tasks', body);
+      const c = W().ctx || {};
+      const ws = (c.workspaces || []).find(w => w.id === body.workspaceId) || {};
+      const pr = (ws.projects || []).find(p => p.id === body.projectId) || {};
+      d.workhub = {
+        taskId: r.id, url: r.url, status: r.status, localStatus: d.status,
+        workspaceId: body.workspaceId, workspaceName: ws.name || '', projectId: body.projectId, projectName: pr.name || '',
+        isPrivate: !!r.isPrivate, sentAt: Date.now(),
+      };
+      if (remember !== false) {
+        W().last = { workspaceId: body.workspaceId, projectId: body.projectId, subprojectId: body.subprojectId, assigneeId: body.assigneeId, isPrivate: body.isPrivate };
+      }
+      saveData();
+      // se a demanda já estava feita, a sincronização conclui a task também
+      if (d.status === 'feito') { d.workhub.localStatus = 'aberta'; scheduleSync(800); }
+      return { demands: D().demands, task: r, existed: r.created === false };
+    } catch (e) { return { error: friendly(e) }; }
+  });
+
+  ipcMain.handle('wh:unlink', (_e, demandId) => {
+    const d = D().demands.find(x => x.id === demandId);
+    if (d) { delete d.workhub; saveData(); }
+    return D().demands;
+  });
+
+  ipcMain.handle('wh:sync', async () => ({ status: await sync(), demands: D().demands }));
+
+  ipcMain.handle('wh:last', () => W().last || null);
+  ipcMain.handle('wh:favs', (_e, favs) => {
+    if (Array.isArray(favs)) { W().favs = favs.slice(0, 12); saveData(); }
+    return W().favs || [];
+  });
+
+  return {
+    // main.js avisa quando o status de uma demanda muda na Ilha
+    onDemandChanged(d, patch) {
+      if (patch && 'status' in patch && d && d.workhub && d.workhub.taskId && !d.workhub.gone) scheduleSync(1500);
+    },
+    cleanup() { clearInterval(loop); clearTimeout(syncTimer); },
+    status,
+  };
+}
+
+module.exports = { register, normalizeUrl, PRIO_MAP, DEFAULT_URL };

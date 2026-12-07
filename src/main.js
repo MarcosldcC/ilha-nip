@@ -9,6 +9,8 @@ const who = () => prof().nome || 'Usuário';
 const extras = require('./extras');
 let extrasHandle = null;
 const tools = require('./tools');
+const workhub = require('./workhub');
+let workhubHandle = null;
 const cc = require('./cc');
 const conv = require('./convert');
 let toolsHandle = null;
@@ -828,7 +830,9 @@ ipcMain.handle('state:get', () => ({ ...DATA, sessions: DATA.sessions.map(pub), 
 ipcMain.handle('demands:update', (_e, { id, patch }) => {
   const d = DATA.demands.find(x => x.id === id);
   if (d) Object.assign(d, patch, patch.status === 'feito' ? { feitaEm: Date.now() } : {});
-  saveData(); return DATA.demands;
+  saveData();
+  if (d && workhubHandle) workhubHandle.onDemandChanged(d, patch);
+  return DATA.demands;
 });
 ipcMain.handle('demands:add', (_e, item) => {
   DATA.demands.unshift({ id: uid(), status: 'aberta', criadaEm: Date.now(), prioridade: 'semana', quem: 'eu', frente: '', ...item });
@@ -891,6 +895,7 @@ else {
       voice, voiceRoot: () => path.join(dataDir(), 'whisper'), getVoiceModel: () => DATA.settings.voiceModel, claudeRun: (o) => claude(o), MOCK, PR, prof, hoje, clipIgnore: (t) => extrasHandle && extrasHandle.clipIgnore(t) });
     extrasHandle = extras.register({ ipcMain, clipboard, shell, net: require('electron').net, Notification, globalShortcut, safeStorage, getWin: () => win, getData: () => DATA, saveData, setMode, getMode: () => mode, dataDir,
       claudeRun: (o) => claude(o), MOCK, PR, prof, uid, warmVoice: () => { if (!MOCK) voice.warm(voiceRoot(), DATA.settings.voiceModel); } });
+    workhubHandle = workhub.register({ ipcMain, net: require('electron').net, safeStorage, getWin: () => win, getData: () => DATA, saveData, dataDir, MOCK });
     // áudio do PC (loopback) para gravar reuniões, sem janela de escolha
     require('electron').session.defaultSession.setDisplayMediaRequestHandler((_req, cb) => {
       desktopCapturer.getSources({ types: ['screen'] }).then(src => cb(src[0] ? { video: src[0], audio: 'loopback' } : {})).catch(() => cb({}));
@@ -902,6 +907,6 @@ else {
     if (process.env.ILHA_EXPAND) setTimeout(() => setMode('expanded', process.env.ILHA_EXPAND), 800);
     screen.on('display-metrics-changed', () => win && win.setBounds(boundsFor(mode)));
   });
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); toolsHandle && toolsHandle.cleanup(); extrasHandle && extrasHandle.cleanup(); try { drag.proc_ && drag.proc_.kill(); } catch {} });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); toolsHandle && toolsHandle.cleanup(); extrasHandle && extrasHandle.cleanup(); workhubHandle && workhubHandle.cleanup(); try { drag.proc_ && drag.proc_.kill(); } catch {} });
   app.on('window-all-closed', () => { /* fica na bandeja */ });
 }

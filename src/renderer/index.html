@@ -167,6 +167,31 @@
       <div class="dem-list" id="demList"></div>
     </section>
 
+    <!-- ENVIAR AO WORKHUB -->
+    <div class="whdlg" id="whDlg" role="dialog" aria-modal="true" aria-labelledby="whDlgTitle" hidden>
+      <form class="whcard" id="whForm">
+        <header><h3 id="whDlgTitle">Enviar ao WorkHub</h3><button type="button" class="mini" id="whClose" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+        <div class="wh-favs" id="whFavs"></div>
+        <div class="fgrid">
+          <div class="f"><label for="whWs">Equipe (workspace)</label><select id="whWs"></select></div>
+          <div class="f"><label for="whProj">Projeto</label><select id="whProj"></select></div>
+          <div class="f"><label for="whSub">Subprojeto</label><select id="whSub"></select></div>
+          <div class="f"><label for="whWho">Responsável</label><select id="whWho"></select></div>
+          <div class="f wide"><label for="whTitle">Título</label><input id="whTitle" maxlength="300" required></div>
+          <div class="f wide"><label for="whDesc">Descrição</label><textarea id="whDesc" rows="5"></textarea></div>
+          <div class="f"><label for="whPrio">Prioridade</label><select id="whPrio"><option value="urgent">Urgente</option><option value="high">Alta</option><option value="medium">Média</option><option value="low">Baixa</option></select></div>
+          <div class="f"><label for="whDue">Prazo</label><input id="whDue" type="date"></div>
+          <div class="f"><label for="whStatus">Status</label><select id="whStatus"><option value="todo">A fazer</option><option value="in_progress">Em andamento</option></select></div>
+        </div>
+        <div class="wh-fields" id="whFields"></div>
+        <div class="checks">
+          <label><input type="checkbox" id="whPrivate"> Task privada <span class="muted">(só você e os responsáveis veem)</span></label>
+          <label><input type="checkbox" id="whFav"> Salvar este destino como atalho</label>
+        </div>
+        <footer><span class="muted" id="whFormMsg" role="status"></span><span class="grow"></span><button class="btn" type="button" id="whCancel">Cancelar</button><button class="btn primary" type="submit" id="whSubmit">Criar task</button></footer>
+      </form>
+    </div>
+
     <!-- FOCO -->
     <section class="view" data-view="foco" hidden>
       <div class="focus">
@@ -395,6 +420,7 @@
           <button type="button" data-sec="cs-prof">Seu perfil</button>
           <button type="button" data-sec="cs-ai">Inteligência</button>
           <button type="button" data-sec="cs-voice">Voz</button>
+          <button type="button" data-sec="cs-wh">WorkHub</button>
           <button type="button" data-sec="cs-app">Aparência e uso</button>
           <button type="button" data-sec="cs-data">Dados e atualizações</button>
         </nav>
@@ -456,6 +482,21 @@
             <label><input type="checkbox" id="cfgVoiceKeep"> Deixar a voz sempre carregada <span class="muted" id="cfgVoiceRam"></span></label>
           </div>
           <span class="muted cfg-note">Desligado, o Bit carrega a voz sozinho quando você abre a Reunião, aperta o microfone ou falta pouco para uma reunião da agenda.</span>
+        </section>
+
+        <section class="cfg-sec" id="cs-wh">
+          <h3>WorkHub <small class="muted">opcional</small></h3>
+          <p class="muted">Envie suas demandas como tasks no WorkHub, em qualquer equipe e projeto em que você pode criar tasks. Quando concluir de um lado, conclui do outro.</p>
+          <div class="wh-conn" id="whConn"></div>
+          <div class="fgrid">
+            <div class="f"><label for="whUrl">Endereço do WorkHub</label><input id="whUrl" placeholder="https://workhub-khaki.vercel.app" autocomplete="off"></div>
+            <div class="f"><label for="whToken">Token pessoal <small>começa com whk_</small></label><input id="whToken" type="password" placeholder="cole o token gerado no WorkHub" autocomplete="off"><button class="link sm" type="button" id="whGetToken">Gerar um token no WorkHub</button></div>
+          </div>
+          <div class="checks">
+            <label><input type="checkbox" id="whPull"> Quando a task for concluída no WorkHub, marcar a demanda como feita aqui</label>
+            <label><input type="checkbox" id="whPush"> Quando eu concluir a demanda aqui, concluir a task no WorkHub</label>
+          </div>
+          <div class="sec-foot"><button class="btn primary" type="button" id="whConnectBtn">Conectar</button><button class="btn" type="button" id="whSyncBtn" hidden>Sincronizar agora</button><button class="link sm" type="button" id="whDisconnectBtn" hidden>Desconectar</button><span class="muted" id="whMsg" role="status"></span></div>
         </section>
 
         <section class="cfg-sec" id="cs-app">
@@ -528,5 +569,6 @@
 <script src="extras.js"></script>
 <script src="calc.js"></script>
 <script src="wizard.js"></script>
+<script src="workhub.js"></script>
 </body>
 </html>

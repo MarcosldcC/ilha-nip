@@ -804,6 +804,7 @@ function renderDemands() {
     el.querySelector('[data-a="ask"]').addEventListener('click', async () => { go('chat'); await openSession(nipSession().id); prefill('#chatInput', `Sobre a demanda "${d.titulo}" (${d.quem})${d.descricao ? ` — ${d.descricao}` : ''}${d.obs ? `\nObservações: ${d.obs}` : ''}\n`); });
     el.querySelector('[data-a="focus"]').addEventListener('click', () => { go('foco'); $('#focusDemand').value = id; });
     el.querySelector('[data-a="del"]').addEventListener('click', async () => { S.demands = await api.removeDemand(id); refresh(); });
+    if (window.whBindItem) window.whBindItem(el, d);
     const box2 = el.querySelector('.ddesc');
     el.querySelector('.dtoggle').addEventListener('click', () => { box2.hidden = !box2.hidden; el.classList.toggle('open', !box2.hidden); OPEN_DEM[box2.hidden ? 'delete' : 'add'](id); });
     if (OPEN_DEM.has(id)) { box2.hidden = false; el.classList.add('open'); }
@@ -821,7 +822,7 @@ function itemHTML(d) {
   return `<div class="ditem ${d.status === 'feito' ? 'done' : ''}" data-id="${d.id}">
     <button class="check" title="Marcar como feita"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></button>
     <div class="dmain"><button type="button" class="t dtoggle" title="Ver o que é esta demanda">${esc(d.titulo)}<svg class="dchev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
-      <div class="meta"><span class="tag" style="color:${p.c}">${p.label}</span>${d.quem ? `<span class="tag">${esc(d.quem)}</span>` : ''}${FRENTE[d.frente] ? `<span class="tag">${esc(FRENTE[d.frente])}</span>` : ''}${d.esforco ? `<span class="tag">${esc(d.esforco)}</span>` : ''}${d.prazo ? `<span class="tag">prazo: ${esc(d.prazo)}</span>` : ''}${d.e_meu === 'origem' ? `<span class="tag" style="color:var(--purple)">de outra pessoa/área</span>` : ''}</div>
+      <div class="meta"><span class="tag" style="color:${p.c}">${p.label}</span>${d.quem ? `<span class="tag">${esc(d.quem)}</span>` : ''}${FRENTE[d.frente] ? `<span class="tag">${esc(FRENTE[d.frente])}</span>` : ''}${d.esforco ? `<span class="tag">${esc(d.esforco)}</span>` : ''}${d.prazo ? `<span class="tag">prazo: ${esc(d.prazo)}</span>` : ''}${d.e_meu === 'origem' ? `<span class="tag" style="color:var(--purple)">de outra pessoa/área</span>` : ''}${window.whTagHTML ? window.whTagHTML(d) : ''}</div>
       ${d.descricao ? `<div class="dsum">${esc(d.descricao)}</div>` : ''}${d.obs ? `<div class="dobs">${IC.note}<span>${esc(d.obs)}</span></div>` : ''}
       ${d.proximo_passo ? `<div class="nx">→ ${esc(d.proximo_passo)}</div>` : ''}
       <div class="ddesc" hidden>
@@ -840,6 +841,7 @@ function itemHTML(d) {
     </div>
     <div class="act"><select title="Prioridade">${opts}</select>
       <button class="mini" data-a="ask" title="Perguntar ao Copiloto"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg></button>
+      ${window.whButtonHTML ? window.whButtonHTML(d) : ''}
       <button class="mini" data-a="focus" title="Focar nisso"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l2 2"/></svg></button>
       <button class="mini" data-a="del" title="Remover"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
     </div></div>`;
@@ -852,6 +854,8 @@ $('#addForm').addEventListener('submit', async (e) => {
 });
 $('#clearDone').addEventListener('click', async () => { S.demands = await api.clearDone(); refresh(); });
 function refresh() { renderBar(); renderTop(); if (tab === 'demandas') renderDemands(); renderFocusSelect(); }
+window.refreshDemands = refresh;
+window.getS = () => S;
 
 // ---------- foco ----------
 const F = { total: 25 * 60, left: 25 * 60, running: false, t: null };
@@ -971,6 +975,7 @@ function fillCfg() {
   ram(); $('#cfgVoiceModel').onchange = null; $('#cfgVoiceModel').addEventListener('input', ram);
   refreshVoice();
   window.fillLook && window.fillLook();
+  window.whFillCfg && window.whFillCfg();
 }
 $('#cfgForm').addEventListener('submit', async (e) => {
   e.preventDefault();

@@ -1478,3 +1478,32 @@ mark,.si mark{background:color-mix(in srgb,var(--yellow) 35%,transparent);color:
 .look-box{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-top:10px}
 @media (max-width:700px){.wz-choices,.wz-card .fgrid,.wz-look,.look-box{grid-template-columns:1fr}.wz-preview{flex-direction:row;justify-content:center}}
 .wz-nav .btn[disabled]{opacity:.45;cursor:not-allowed;filter:saturate(.6)}
+
+/* WorkHub (Config > WorkHub e janela de envio) */
+.wh-tag{cursor:pointer;color:var(--t-blue);background:var(--accent-soft);border:none;display:inline-flex;align-items:center;gap:4px;font:inherit}
+.wh-tag:hover{text-decoration:underline}
+.wh-tag.gone{cursor:default;color:var(--muted);background:var(--surface-2)}
+.wh-lock{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2}
+.wh-conn .wh-ok{display:grid;gap:2px;padding:10px 12px;margin:6px 0 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.wh-conn .bad{color:var(--t-red)}
+.whdlg{position:absolute;inset:0;z-index:45;background:rgba(0,0,0,calc(.28*var(--bk) + .1));display:flex;justify-content:center;align-items:flex-start;padding:16px;overflow:auto}
+.whdlg[hidden]{display:none}
+.whcard{width:min(620px,100%);background:var(--win);border:1px solid var(--line-2);border-radius:var(--r-lg);box-shadow:var(--shadow-2);padding:14px 16px;display:grid;gap:10px}
+.whcard header,.whcard footer{display:flex;align-items:center;gap:8px}
+.whcard header h3{margin:0;font-size:15px;flex:1}
+.whcard .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.whcard .f{display:grid;gap:3px;min-width:0}
+.whcard .f.wide{grid-column:1/-1}
+.whcard .f label{font-size:11.5px;color:var(--muted);font-weight:600}
+.whcard input,.whcard select,.whcard textarea{width:100%;min-width:0}
+.whcard .grow{flex:1}
+.wh-favs{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.wh-favs:empty{display:none}
+.wh-fav{display:inline-flex;align-items:center}
+.wh-fav-x{border:none;background:none;color:var(--muted);padding:0 4px;font-size:14px;line-height:1}
+.wh-fav-x:hover{color:var(--t-red)}
+.wh-fields:empty{display:none}
+.wh-fields-h{font-size:12px;font-weight:600;margin-bottom:4px}
+.wh-cb{display:flex;align-items:center;gap:6px;font-size:12.5px}
+@container cfg (max-width:520px){.whcard .fgrid{grid-template-columns:1fr}}
+@media (max-width:560px){.whcard .fgrid{grid-template-columns:1fr}}
