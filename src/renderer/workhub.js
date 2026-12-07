@@ -46,7 +46,7 @@
     $('#whUrl').value = WH.status.url || WH.status.defaultUrl || '';
     $('#whToken').value = '';
     $('#whPull').checked = WH.status.pullDone; $('#whPush').checked = WH.status.pushDone;
-    $('#whCaptureChk').checked = !!WH.status.captureNotes; $('#whAgendaChk').checked = !!WH.status.sendAgenda;
+    $('#whCaptureChk').checked = !!WH.status.captureNotes; $('#whNotesChk').checked = !!WH.status.sendNotes; $('#whAgendaChk').checked = !!WH.status.sendAgenda;
     renderConn();
   };
   const msg = (t) => { $('#whMsg').textContent = t; if (t) setTimeout(() => { if ($('#whMsg').textContent === t) $('#whMsg').textContent = ''; }, 5000); };
@@ -77,6 +77,7 @@
   });
   $('#whPull').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ pullDone: e.target.checked }); });
   $('#whPush').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ pushDone: e.target.checked }); });
+  $('#whNotesChk').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ sendNotes: e.target.checked }); });
   $('#whCaptureChk').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ captureNotes: e.target.checked }); });
   $('#whAgendaChk').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ sendAgenda: e.target.checked }); msg(e.target.checked ? 'Sua agenda vai para o Pessoal do WorkHub na próxima sincronização.' : 'Agenda não será mais copiada.'); });
 

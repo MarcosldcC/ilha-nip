@@ -1,8 +1,8 @@
 {
   "version": "1.23.0",
   "minShell": 1,
-  "date": "2026-12-07T17:55:00.630Z",
-  "notes": "WorkHub parte 2: suas tasks no Seu dia, reuniões do WorkHub na agenda, anota: na Caixa de entrada, observações viram notas da task e agenda do Outlook no Pessoal (opcional)",
+  "date": "2026-12-07T17:59:29.075Z",
+  "notes": "WorkHub parte 2: suas tasks no Seu dia, reuniões do WorkHub na agenda, e opcionais: anota: na Caixa de entrada, observações como nota da task e agenda do Outlook no Pessoal",
   "files": [
     {
       "path": "assets/icon.png",
@@ -54,11 +54,11 @@
     },
     {
       "path": "renderer/extras.js",
-      "sha256": "0f07db3231133cca97d7eb7a5185cc9f63a3921d13d77d478b9dea6b64c58d13"
+      "sha256": "8ed632c39ad97f950bc480541f59be79004f841e7ab0bb58c08345cf99451005"
     },
     {
       "path": "renderer/index.html",
-      "sha256": "dfce918bd06b910cf6c545d2400023901d5aec4e9419de6d07eea83c420e2b73"
+      "sha256": "f310ec2296c3daccf905eddba79b4e3198cde1c2567cb05c82096c50f8ea3fb0"
     },
     {
       "path": "renderer/style.css",
@@ -102,7 +102,7 @@
     },
     {
       "path": "renderer/workhub.js",
-      "sha256": "c674772234d36da5a7e6d34835d35606cf5af7237c95d44e6eae3482fe919c1f"
+      "sha256": "8bfb746acc72ce212ce79f92455d127e7aa66b70b79f0c1973029e51e074ce93"
     },
     {
       "path": "tools.js",
@@ -118,7 +118,7 @@
     },
     {
       "path": "workhub.js",
-      "sha256": "d8d3d59d974fe467c5ee554ed2d671b75b044234ad6fc3865f9b145d3f7b5ff7"
+      "sha256": "72da0bd450acd7ca8062cac070ad2cd9f21f8ba53ef61b1ac037adad3420aac0"
     }
   ]
 }

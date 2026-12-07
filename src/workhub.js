@@ -141,6 +141,7 @@ function register(ctx) {
     pushDone: D().settings.whPushDone !== false,
     sendAgenda: D().settings.whAgenda === true,
     captureNotes: D().settings.whCapture === true,
+    sendNotes: D().settings.whNotes === true,
     pendingCaptures: (W().captureQueue || []).length,
     sideErr: W().sideErr || '',
   });
@@ -160,13 +161,16 @@ function register(ctx) {
   // ---------- parte 2: captura, observações, minhas tasks/reuniões e agenda ----------
   const pub = () => ({ tasks: W().mine || [], meetings: W().meetings || [], at: W().mineAt || 0 });
 
-  // Observação nova da demanda vira nota na linha do tempo da task (só o trecho novo).
+  // Observação nova da demanda vira nota na linha do tempo da task (só as linhas novas).
+  // Opcional (Config > WorkHub): a nota fica visível para quem vê a task no WorkHub.
   async function pushObservations() {
+    const on = D().settings.whNotes === true;
     for (const d of linked()) {
       const w = d.workhub, obs = String(d.obs || '').trim();
-      if (w.obsSent === undefined) { w.obsSent = obs; continue; } // ligada antes desta versão: não reenviar o antigo
+      if (w.obsSent === undefined || !on) { w.obsSent = obs; continue; } // desligado ou ligada antes: só marca a base, nunca reenvia o antigo
       if (!obs || obs === w.obsSent) continue;
-      const fresh = w.obsSent && obs.startsWith(w.obsSent) ? obs.slice(w.obsSent.length).trim() : obs;
+      const old = new Set(String(w.obsSent || '').split('\n').map(l => l.trim()).filter(Boolean));
+      const fresh = obs.split('\n').map(l => l.trim()).filter(l => l && !old.has(l)).join('\n');
       if (!fresh) { w.obsSent = obs; continue; }
       try { await api('POST', `/api/integrations/v1/tasks/${encodeURIComponent(w.taskId)}/notes`, { body: ('Observação do Bit:\n' + fresh).slice(0, 4000) }); }
       catch (e) { if (e.status !== 403 && e.status !== 404 && e.status !== 400) throw e; }
@@ -179,9 +183,13 @@ function register(ctx) {
     if (D().settings.whAgenda !== true || !(D().calendars || []).length) return;
     const d0 = new Date(); d0.setHours(0, 0, 0, 0);
     const from = d0.getTime() - 86400000, to = d0.getTime() + 22 * 86400000;
-    const events = ((D().agenda && D().agenda.events) || [])
+    const inWindow = ((D().agenda && D().agenda.events) || [])
       .filter(e => !e.allDay && e.cal !== 'workhub' && e.start >= from && e.start <= to)
-      .slice(0, 300)
+      .sort((a, b) => a.start - b.start);
+    // Mais de 300: envia os 300 primeiros e encurta a janela até o último (o servidor cancela o que falta DENTRO da janela).
+    const cut = inWindow.length > 300 ? inWindow.slice(0, 300) : inWindow;
+    const end = inWindow.length > 300 ? cut[cut.length - 1].start : to;
+    const events = cut
       .map(e => ({
         uid: String(e.id).slice(0, 512),
         title: String(e.title || '').slice(0, 1000),
@@ -192,7 +200,7 @@ function register(ctx) {
       }));
     const sig = JSON.stringify(events);
     if (sig === W().agendaSig && Date.now() - (W().agendaAt || 0) < 6 * 3600000) return;
-    await api('PUT', '/api/integrations/v1/calendar', { windowStart: new Date(from).toISOString(), windowEnd: new Date(to).toISOString(), events });
+    await api('PUT', '/api/integrations/v1/calendar', { windowStart: new Date(from).toISOString(), windowEnd: new Date(Math.max(end, from + 60000)).toISOString(), events });
     W().agendaSig = sig; W().agendaAt = Date.now();
   }
 
@@ -200,8 +208,12 @@ function register(ctx) {
     const q = (W().captureQueue ||= []);
     while (q.length) {
       const c = q[0];
-      try { await api('POST', '/api/integrations/v1/capture', { title: c.title, description: c.description || null, clientId: c.clientId }); }
-      catch (e) { if (e.status !== 400 && e.status !== 403) throw e; } // inválida: descarta para não travar a fila
+      try { await api('POST', '/api/integrations/v1/capture', { title: c.title, description: c.description ? String(c.description).slice(0, 10000) : null, clientId: c.clientId }); }
+      catch (e) {
+        // inválida (400/403) ou falhando sempre: descarta para não travar a fila; sem internet (sem status) tenta depois
+        c.tries = (c.tries || 0) + 1;
+        if (e.status !== 400 && e.status !== 403 && !(e.status && c.tries >= 5)) { saveData(); throw e; }
+      }
       q.shift(); saveData();
     }
     await pushObservations();
@@ -306,6 +318,7 @@ function register(ctx) {
     if (typeof p.pushDone === 'boolean') s.whPushDone = p.pushDone;
     if (typeof p.sendAgenda === 'boolean') { s.whAgenda = p.sendAgenda; W().agendaSig = ''; if (p.sendAgenda) scheduleSync(800); }
     if (typeof p.captureNotes === 'boolean') s.whCapture = p.captureNotes;
+    if (typeof p.sendNotes === 'boolean') s.whNotes = p.sendNotes;
     saveData();
     return status();
   });
@@ -372,7 +385,7 @@ function register(ctx) {
     const t = String(title || '').trim();
     if (!t || D().settings.whCapture !== true || !getToken() || !W().user) return { queued: false };
     const first = t.split('\n')[0].slice(0, 300), rest = t.length > first.length ? t : '';
-    (W().captureQueue ||= []).push({ clientId: require('crypto').randomUUID(), title: first, description: String(description || rest || '').slice(0, 20000) || null, at: Date.now() });
+    (W().captureQueue ||= []).push({ clientId: require('crypto').randomUUID(), title: first, description: String(description || rest || '').slice(0, 10000) || null, at: Date.now() });
     W().captureQueue = W().captureQueue.slice(-200);
     saveData(); scheduleSync(800);
     return { queued: true };

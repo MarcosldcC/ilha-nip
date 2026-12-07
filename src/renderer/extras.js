@@ -421,7 +421,7 @@
     if (!rows.length) rows.push(`<div class="td-empty muted">${AG.calendars.length ? 'Sem reuniões nem lembretes pelo resto do dia.' : 'Sem lembretes hoje. <button class="link" type="button" data-agc>Conectar agenda</button>'}</div>`);
     const moreEv = AG.events.filter(e => !e.allDay && !isOver(e, now) && e.start < end).length - evs.length;
     box.innerHTML = rows.join('') + (moreEv > 0 ? `<button class="link td-more" type="button" data-ag>+${moreEv} reuniões hoje</button>` : '') + (whAll.length > 3 ? `<button class="link td-more" type="button" data-whmore>+${whAll.length - 3} tasks do WorkHub para hoje</button>` : '');
-    box.querySelectorAll('[data-whurl]').forEach(el => el.addEventListener('click', () => { if (/^https?:\/\//i.test(el.dataset.whurl)) api.openExternal(el.dataset.whurl); }));
+    box.querySelectorAll('[data-whurl]').forEach(el => el.addEventListener('click', () => { if (/^https:\/\//i.test(el.dataset.whurl)) api.openExternal(el.dataset.whurl); }));
     box.querySelectorAll('[data-whmore]').forEach(el => el.addEventListener('click', () => { const u = window.WH_MINE && window.WH_MINE.tasks[0] && window.WH_MINE.tasks[0].url; if (u) api.openExternal(new URL('/app/meu-trabalho', u).toString()); }));
     box.querySelectorAll('[data-endev]').forEach(b => b.addEventListener('click', (ev) => { ev.stopPropagation(); endMeeting(b.dataset.endev); }));
     box.querySelectorAll('[data-join]').forEach(b => b.addEventListener('click', (ev) => { ev.stopPropagation(); const e = AG.events.find(x => x.id === b.dataset.join); if (e) api.agendaJoin(e.link); }));
