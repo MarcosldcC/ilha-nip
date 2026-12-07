@@ -687,7 +687,8 @@ async function assistSend(text) {
     } else if (!multi && /^(anot[ae]|nota\s*:)/i.test(text)) {
       const body = text.replace(/^(anot[ae](\s+a[ií])?|nota\s*:)\s*(que\s+)?:?\s*/i, '').trim();
       const n = await api.noteSave({ text: body.charAt(0).toUpperCase() + body.slice(1) });
-      Object.assign(item, { pending: false, feitos: [{ tipo: 'nota', id: n.id, texto: body.split('\n')[0].slice(0, 80) }] });
+      const wh = await api.whCapture({ title: body.charAt(0).toUpperCase() + body.slice(1) }).catch(() => null);
+      Object.assign(item, { pending: false, r: wh && wh.queued ? 'Anotado. Também vai para a Caixa de entrada do WorkHub.' : '', feitos: [{ tipo: 'nota', id: n.id, texto: body.split('\n')[0].slice(0, 80) }] });
     } else {
       setState('working', 'Entendendo…');
       const res = await api.assist(text);

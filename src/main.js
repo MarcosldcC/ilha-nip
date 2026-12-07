@@ -622,6 +622,7 @@ ipcMain.handle('assist:run', async (_e, text) => {
       } else if (a.tipo === 'nota') {
         if (!a.texto) continue;
         const n = toolsHandle.addNote(a.texto);
+        if (workhubHandle) workhubHandle.capture(a.texto);
         feitos.push({ tipo: 'nota', id: n.id, texto: a.texto.split('\n')[0].slice(0, 80) });
       } else if (a.tipo === 'demanda') {
         const added = await addDemands(a.texto || text, { warnings });
@@ -894,8 +895,9 @@ else {
     toolsHandle = tools.register({ ipcMain, shell, clipboard, safeStorage, dialog, getWin: () => win, getData: () => DATA, saveData,
       voice, voiceRoot: () => path.join(dataDir(), 'whisper'), getVoiceModel: () => DATA.settings.voiceModel, claudeRun: (o) => claude(o), MOCK, PR, prof, hoje, clipIgnore: (t) => extrasHandle && extrasHandle.clipIgnore(t) });
     extrasHandle = extras.register({ ipcMain, clipboard, shell, net: require('electron').net, Notification, globalShortcut, safeStorage, getWin: () => win, getData: () => DATA, saveData, setMode, getMode: () => mode, dataDir,
-      claudeRun: (o) => claude(o), MOCK, PR, prof, uid, warmVoice: () => { if (!MOCK) voice.warm(voiceRoot(), DATA.settings.voiceModel); } });
-    workhubHandle = workhub.register({ ipcMain, net: require('electron').net, safeStorage, getWin: () => win, getData: () => DATA, saveData, dataDir, MOCK });
+      claudeRun: (o) => claude(o), MOCK, PR, prof, uid, warmVoice: () => { if (!MOCK) voice.warm(voiceRoot(), DATA.settings.voiceModel); },
+      extraEvents: () => (workhubHandle ? workhubHandle.agendaEvents() : []) });
+    workhubHandle = workhub.register({ ipcMain, net: require('electron').net, safeStorage, getWin: () => win, getData: () => DATA, saveData, dataDir, MOCK, onMeetings: () => extrasHandle && extrasHandle.republish() });
     // áudio do PC (loopback) para gravar reuniões, sem janela de escolha
     require('electron').session.defaultSession.setDisplayMediaRequestHandler((_req, cb) => {
       desktopCapturer.getSources({ types: ['screen'] }).then(src => cb(src[0] ? { video: src[0], audio: 'loopback' } : {})).catch(() => cb({}));

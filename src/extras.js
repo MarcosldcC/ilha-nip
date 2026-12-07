@@ -127,7 +127,7 @@ function keysCmd(cmd, timeout = 4000) {
 
 // ---------------- registro ----------------
 function register(ctx) {
-  const { ipcMain, clipboard, shell, net, Notification, globalShortcut, safeStorage, getWin, getData, saveData, setMode, getMode, dataDir, claudeRun, MOCK, PR, prof, uid, warmVoice } = ctx;
+  const { ipcMain, clipboard, shell, net, Notification, globalShortcut, safeStorage, getWin, getData, saveData, setMode, getMode, dataDir, claudeRun, MOCK, PR, prof, uid, warmVoice, extraEvents } = ctx;
   const D = () => getData();
   const send = (ch, p) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, p); };
   const notify = (title, body, onClick) => {
@@ -176,7 +176,17 @@ function register(ctx) {
     })().finally(() => { refreshing = null; });
     return refreshing;
   }
-  const agendaPub = () => ({ events: D().agenda.events, at: D().agenda.at, calendars: calPub(), alertMin: D().settings.agendaAlert ?? 5 });
+  // Agenda = ICS + reuniões vindas do WorkHub (se conectado), sem repetir a mesma reunião.
+  const allEvents = () => {
+    const ics = D().agenda.events;
+    let extra = [];
+    try { extra = (extraEvents && extraEvents()) || []; } catch {}
+    if (!extra.length) return ics;
+    const seen = new Set(ics.map(e => `${String(e.title).trim().toLowerCase()}|${e.start}`));
+    const add = extra.filter(e => !seen.has(`${String(e.title).trim().toLowerCase()}|${e.start}`)).map(e => ({ ...e, via: e.via || linkKind(e.link) }));
+    return [...ics, ...add].sort((a, b) => a.start - b.start || a.end - b.end);
+  };
+  const agendaPub = () => ({ events: allEvents(), at: D().agenda.at, calendars: calPub(), alertMin: D().settings.agendaAlert ?? 5 });
   ipcMain.handle('agenda:get', () => agendaPub());
   ipcMain.handle('agenda:refresh', () => refresh());
   ipcMain.handle('agenda:addCal', async (_e, { name, url }) => {
@@ -200,13 +210,13 @@ function register(ctx) {
     const min = D().settings.agendaAlert ?? 5;
     const now = Date.now();
     // deixa a voz carregada uns minutos antes de reunião com link (para gravar sem esperar)
-    for (const e of D().agenda.events) {
+    for (const e of allEvents()) {
       if (e.allDay || !e.link || warmed.has(e.id)) continue;
       const dt = e.start - now;
       if (dt > -5 * 60000 && dt <= 4 * 60000) { warmed.add(e.id); warmVoice && warmVoice(); }
     }
     if (!min) return;
-    for (const e of D().agenda.events) {
+    for (const e of allEvents()) {
       if (e.allDay || alerted.has(e.id)) continue;
       const dt = e.start - now;
       if (dt > 0 && dt <= min * 60000 + 15000) {
@@ -383,11 +393,12 @@ function register(ctx) {
   if (WIN) setTimeout(keysStart, 6000);
 
   return {
+    republish: () => send('agenda:changed', agendaPub()),
     addReminder: (text, at, repeat) => { const r = makeRem(text, at, repeat); remSave(); return r; },
     delReminder: (id) => { D().reminders = D().reminders.filter(x => x.id !== id); remSave(); },
     brief: () => {
       const now = Date.now();
-      return { events: D().agenda.events.filter(e => e.end > now && e.start < now + 3 * 86400000).slice(0, 15), reminders: D().reminders.filter(r => !r.done).sort((a, b) => a.at - b.at).slice(0, 15) };
+      return { events: allEvents().filter(e => e.end > now && e.start < now + 3 * 86400000).slice(0, 15), reminders: D().reminders.filter(r => !r.done).sort((a, b) => a.at - b.at).slice(0, 15) };
     },
     clipIgnore,
     cleanup: () => { timers.forEach(clearInterval); try { keys.proc && keys.proc.kill(); } catch {} try { fs.writeFileSync(clipFile(), enc(JSON.stringify(CLIPS))); } catch {} },

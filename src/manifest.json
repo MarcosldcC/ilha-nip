@@ -1,8 +1,8 @@
 {
-  "version": "1.22.0",
+  "version": "1.23.0",
   "minShell": 1,
-  "date": "2026-12-07T12:00:26.078Z",
-  "notes": "Integração com o WorkHub: enviar demandas como tasks (equipe, projeto, subprojeto, responsável, campos, task privada) e sincronizar o status nos dois sentidos",
+  "date": "2026-12-07T17:55:00.630Z",
+  "notes": "WorkHub parte 2: suas tasks no Seu dia, reuniões do WorkHub na agenda, anota: na Caixa de entrada, observações viram notas da task e agenda do Outlook no Pessoal (opcional)",
   "files": [
     {
       "path": "assets/icon.png",
@@ -26,15 +26,15 @@
     },
     {
       "path": "extras.js",
-      "sha256": "cad2d530f165680b0de33b8ddbf3c2a14d07945fc98432850d5ccbb2fbf4955a"
+      "sha256": "7652da753f1d2f034e1f18c6f0148514b758fa3c60f917ef5c6ff8624e8cdc2d"
     },
     {
       "path": "main.js",
-      "sha256": "24c526ad7bd787978c01924d26a4cde33209b5a2f3f609438ced6746597487a0"
+      "sha256": "6f74f054ca2339345f971c0266279ca280d76382d3613b991cd7563b725f0122"
     },
     {
       "path": "preload.js",
-      "sha256": "b716df1b3aef0b42b94510ec43fbc277f5c8341f19a0861e0b4de7b08295e662"
+      "sha256": "554953db800753281d6d3aa6a50d8ba0443c44089ddaf170d124a4aa2cad3168"
     },
     {
       "path": "profile.js",
@@ -46,7 +46,7 @@
     },
     {
       "path": "renderer/app.js",
-      "sha256": "86d5a85f8c64de1c9e14d2f2776c573c26bdd974a92902f54c5913004e1eafcb"
+      "sha256": "7d324b6ffa489fc5c3c0627e1a011abb27e71bee1b06e72ce598f8f11693a345"
     },
     {
       "path": "renderer/calc.js",
@@ -54,11 +54,11 @@
     },
     {
       "path": "renderer/extras.js",
-      "sha256": "e7872999b465e79b0a3bb72d119934990caa918436a2ba6392a2c4dc1423e2da"
+      "sha256": "0f07db3231133cca97d7eb7a5185cc9f63a3921d13d77d478b9dea6b64c58d13"
     },
     {
       "path": "renderer/index.html",
-      "sha256": "22efc7213cc1225a4f73c31836297a228c7e12fe4b6c16595435ce14833ff3c3"
+      "sha256": "dfce918bd06b910cf6c545d2400023901d5aec4e9419de6d07eea83c420e2b73"
     },
     {
       "path": "renderer/style.css",
@@ -102,7 +102,7 @@
     },
     {
       "path": "renderer/workhub.js",
-      "sha256": "125d47a23f98bdace47a258ba6752ab0c91b5aaa5f5b522f6f5d47585c4002e8"
+      "sha256": "c674772234d36da5a7e6d34835d35606cf5af7237c95d44e6eae3482fe919c1f"
     },
     {
       "path": "tools.js",
@@ -118,7 +118,7 @@
     },
     {
       "path": "workhub.js",
-      "sha256": "6cc26941c18f7c30c44f9cc2b2030c06b1c937c9c0a2f0e0c39ad81c6c9a9bdf"
+      "sha256": "d8d3d59d974fe467c5ee554ed2d671b75b044234ad6fc3865f9b145d3f7b5ff7"
     }
   ]
 }

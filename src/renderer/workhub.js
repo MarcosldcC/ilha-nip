@@ -46,6 +46,7 @@
     $('#whUrl').value = WH.status.url || WH.status.defaultUrl || '';
     $('#whToken').value = '';
     $('#whPull').checked = WH.status.pullDone; $('#whPush').checked = WH.status.pushDone;
+    $('#whCaptureChk').checked = !!WH.status.captureNotes; $('#whAgendaChk').checked = !!WH.status.sendAgenda;
     renderConn();
   };
   const msg = (t) => { $('#whMsg').textContent = t; if (t) setTimeout(() => { if ($('#whMsg').textContent === t) $('#whMsg').textContent = ''; }, 5000); };
@@ -76,6 +77,13 @@
   });
   $('#whPull').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ pullDone: e.target.checked }); });
   $('#whPush').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ pushDone: e.target.checked }); });
+  $('#whCaptureChk').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ captureNotes: e.target.checked }); });
+  $('#whAgendaChk').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ sendAgenda: e.target.checked }); msg(e.target.checked ? 'Sua agenda vai para o Pessoal do WorkHub na próxima sincronização.' : 'Agenda não será mais copiada.'); });
+
+  // Minhas tasks do WorkHub (para o "Seu dia")
+  window.WH_MINE = { tasks: [], meetings: [], at: 0 };
+  api.onWhMine((m) => { window.WH_MINE = m || window.WH_MINE; window.renderToday && window.renderToday(); });
+  api.whMine().then((m) => { if (m) { window.WH_MINE = m; window.renderToday && window.renderToday(); } }).catch(() => {});
 
   api.onWhStatus((s) => { WH.status = s; renderConn(); });
   api.onWhDemands((demands) => { S.demands = demands; window.refreshDemands && window.refreshDemands(); });

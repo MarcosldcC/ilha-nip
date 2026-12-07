@@ -45,7 +45,7 @@ const MOCK_CTX = {
 };
 
 function register(ctx) {
-  const { ipcMain, net, safeStorage, getWin, getData, saveData, dataDir, MOCK } = ctx;
+  const { ipcMain, net, safeStorage, getWin, getData, saveData, dataDir, MOCK, onMeetings } = ctx;
   const D = () => getData();
   const tokenFile = () => path.join(dataDir(), 'ilha-workhub.bin');
   const send = (ch, p) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, p); };
@@ -111,6 +111,21 @@ function register(ctx) {
     if (route === '/api/integrations/v1/tasks/states') return { tasks: body.ids.filter(id => mockState.has(id)).map(id => ({ id, status: mockState.get(id) })) };
     const m = route.match(/^\/api\/integrations\/v1\/tasks\/([^/]+)$/);
     if (m && method === 'PATCH') { mockState.set(m[1], body.status); return { id: m[1], status: body.status }; }
+    if (route === '/api/integrations/v1/me/tasks') {
+      const day = 86400000, t0 = new Date(); t0.setHours(18, 0, 0, 0);
+      return { tasks: [
+        { id: 'mt-1', title: 'Revisar proposta do cliente', status: 'in_progress', priority: 'high', dueAt: new Date(t0.getTime()).toISOString(), dueHasTime: false, workspaceName: 'Equipe A', projectName: 'Projeto Alfa', isPersonal: false, url: DEFAULT_URL + '/app/projetos/alfa/tasks?task=mt-1' },
+        { id: 'mt-2', title: 'Pagar conta de luz', status: 'todo', priority: 'medium', dueAt: new Date(t0.getTime() - day).toISOString(), dueHasTime: false, workspaceName: 'Pessoal', projectName: 'Casa', isPersonal: true, url: DEFAULT_URL + '/app/projetos/casa/tasks?task=mt-2' },
+        { id: 'mt-3', title: 'Planejar evento de março', status: 'todo', priority: 'low', dueAt: null, workspaceName: 'Equipe B', projectName: 'Operação', isPersonal: false, url: DEFAULT_URL + '/app/projetos/operacao/tasks?task=mt-3' },
+      ] };
+    }
+    if (route.startsWith('/api/integrations/v1/meetings')) {
+      const at = new Date(); at.setHours(at.getHours() + 2, 0, 0, 0);
+      return { meetings: [{ id: 'mm-1', title: 'Alinhamento do Projeto Alfa', startsAt: at.toISOString(), endsAt: new Date(at.getTime() + 30 * 60000).toISOString(), location: null, meetingUrl: 'https://teams.microsoft.com/l/meetup-join/exemplo', workspaceName: 'Equipe A', projectName: 'Projeto Alfa', fromCalendar: false, url: DEFAULT_URL + '/app/projetos/alfa/reunioes/mm-1' }] };
+    }
+    if (route === '/api/integrations/v1/capture' && method === 'POST') { (global.__whMockCaptures ||= []).push(body); return { id: 'cap-' + (body.clientId || '').slice(0, 8) }; }
+    if (/^\/api\/integrations\/v1\/tasks\/[^/]+\/notes$/.test(route) && method === 'POST') { (global.__whMockNotes ||= []).push({ route, body }); return { id: 'n-1' }; }
+    if (route === '/api/integrations/v1/calendar' && method === 'PUT') { global.__whMockCalendar = body; return { upserted: body.events.length, cancelled: 0 }; }
     throw Object.assign(new Error('rota simulada desconhecida'), { status: 404 });
   }
 
@@ -124,6 +139,10 @@ function register(ctx) {
     linked: D().demands.filter(d => d.workhub && d.workhub.taskId && !d.workhub.gone).length,
     pullDone: D().settings.whPullDone !== false,
     pushDone: D().settings.whPushDone !== false,
+    sendAgenda: D().settings.whAgenda === true,
+    captureNotes: D().settings.whCapture === true,
+    pendingCaptures: (W().captureQueue || []).length,
+    sideErr: W().sideErr || '',
   });
 
   async function loadContext(force = false) {
@@ -138,10 +157,72 @@ function register(ctx) {
   const linked = () => D().demands.filter(d => d.workhub && d.workhub.taskId && !d.workhub.gone);
   const wantRemote = (d) => (d.status === 'feito' ? 'done' : 'todo');
 
+  // ---------- parte 2: captura, observações, minhas tasks/reuniões e agenda ----------
+  const pub = () => ({ tasks: W().mine || [], meetings: W().meetings || [], at: W().mineAt || 0 });
+
+  // Observação nova da demanda vira nota na linha do tempo da task (só o trecho novo).
+  async function pushObservations() {
+    for (const d of linked()) {
+      const w = d.workhub, obs = String(d.obs || '').trim();
+      if (w.obsSent === undefined) { w.obsSent = obs; continue; } // ligada antes desta versão: não reenviar o antigo
+      if (!obs || obs === w.obsSent) continue;
+      const fresh = w.obsSent && obs.startsWith(w.obsSent) ? obs.slice(w.obsSent.length).trim() : obs;
+      if (!fresh) { w.obsSent = obs; continue; }
+      try { await api('POST', `/api/integrations/v1/tasks/${encodeURIComponent(w.taskId)}/notes`, { body: ('Observação do Bit:\n' + fresh).slice(0, 4000) }); }
+      catch (e) { if (e.status !== 403 && e.status !== 404 && e.status !== 400) throw e; }
+      w.obsSent = obs;
+    }
+  }
+
+  // Agenda do Outlook/Google (ICS lido pelo Bit) -> reuniões no Pessoal. Opcional.
+  async function pushAgenda() {
+    if (D().settings.whAgenda !== true || !(D().calendars || []).length) return;
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const from = d0.getTime() - 86400000, to = d0.getTime() + 22 * 86400000;
+    const events = ((D().agenda && D().agenda.events) || [])
+      .filter(e => !e.allDay && e.cal !== 'workhub' && e.start >= from && e.start <= to)
+      .slice(0, 300)
+      .map(e => ({
+        uid: String(e.id).slice(0, 512),
+        title: String(e.title || '').slice(0, 1000),
+        startsAt: new Date(e.start).toISOString(),
+        endsAt: e.end > e.start ? new Date(e.end).toISOString() : null,
+        location: e.location ? String(e.location).slice(0, 1000) : null,
+        url: /^https:\/\//i.test(e.link || '') ? String(e.link).slice(0, 2048) : null,
+      }));
+    const sig = JSON.stringify(events);
+    if (sig === W().agendaSig && Date.now() - (W().agendaAt || 0) < 6 * 3600000) return;
+    await api('PUT', '/api/integrations/v1/calendar', { windowStart: new Date(from).toISOString(), windowEnd: new Date(to).toISOString(), events });
+    W().agendaSig = sig; W().agendaAt = Date.now();
+  }
+
+  async function sideSync() {
+    const q = (W().captureQueue ||= []);
+    while (q.length) {
+      const c = q[0];
+      try { await api('POST', '/api/integrations/v1/capture', { title: c.title, description: c.description || null, clientId: c.clientId }); }
+      catch (e) { if (e.status !== 400 && e.status !== 403) throw e; } // inválida: descarta para não travar a fila
+      q.shift(); saveData();
+    }
+    await pushObservations();
+    const [t, m] = await Promise.all([api('GET', '/api/integrations/v1/me/tasks'), api('GET', '/api/integrations/v1/meetings?days=7')]);
+    W().mine = (t.tasks || []).slice(0, 200);
+    W().meetings = (m.meetings || []).filter(x => !x.fromCalendar).slice(0, 100);
+    W().mineAt = Date.now();
+    send('wh:mine', pub());
+    if (onMeetings) onMeetings();
+    await pushAgenda();
+  }
+
   async function sync() {
     if (syncing) return syncing;
     syncing = (async () => {
       if (!getToken() || !W().user) return status();
+      try { await sideSync(); W().sideErr = ''; }
+      catch (e) {
+        if (e.status === 401) { W().syncErr = friendly(e); W().user = null; saveData(); send('wh:status', status()); return status(); }
+        W().sideErr = friendly(e);
+      }
       const list = linked();
       if (!list.length) { W().lastSync = Date.now(); W().syncErr = ''; saveData(); return status(); }
       let changed = false;
@@ -223,6 +304,8 @@ function register(ctx) {
     const s = D().settings;
     if (typeof p.pullDone === 'boolean') s.whPullDone = p.pullDone;
     if (typeof p.pushDone === 'boolean') s.whPushDone = p.pushDone;
+    if (typeof p.sendAgenda === 'boolean') { s.whAgenda = p.sendAgenda; W().agendaSig = ''; if (p.sendAgenda) scheduleSync(800); }
+    if (typeof p.captureNotes === 'boolean') s.whCapture = p.captureNotes;
     saveData();
     return status();
   });
@@ -255,7 +338,7 @@ function register(ctx) {
       d.workhub = {
         taskId: r.id, url: r.url, status: r.status, localStatus: d.status,
         workspaceId: body.workspaceId, workspaceName: ws.name || '', projectId: body.projectId, projectName: pr.name || '',
-        isPrivate: !!r.isPrivate, sentAt: Date.now(),
+        isPrivate: !!r.isPrivate, sentAt: Date.now(), obsSent: String(d.obs || '').trim(),
       };
       if (remember !== false) {
         W().last = { workspaceId: body.workspaceId, projectId: body.projectId, subprojectId: body.subprojectId, assigneeId: body.assigneeId, isPrivate: body.isPrivate };
@@ -275,13 +358,37 @@ function register(ctx) {
 
   ipcMain.handle('wh:sync', async () => ({ status: await sync(), demands: D().demands }));
 
+  ipcMain.handle('wh:mine', () => pub());
+  ipcMain.handle('wh:capture', (_e, { title, description } = {}) => capture(title, description));
+
   ipcMain.handle('wh:last', () => W().last || null);
   ipcMain.handle('wh:favs', (_e, favs) => {
     if (Array.isArray(favs)) { W().favs = favs.slice(0, 12); saveData(); }
     return W().favs || [];
   });
 
+  // "anota:" -> fila -> Caixa de entrada do WorkHub (idempotente por clientId; funciona offline).
+  function capture(title, description) {
+    const t = String(title || '').trim();
+    if (!t || D().settings.whCapture !== true || !getToken() || !W().user) return { queued: false };
+    const first = t.split('\n')[0].slice(0, 300), rest = t.length > first.length ? t : '';
+    (W().captureQueue ||= []).push({ clientId: require('crypto').randomUUID(), title: first, description: String(description || rest || '').slice(0, 20000) || null, at: Date.now() });
+    W().captureQueue = W().captureQueue.slice(-200);
+    saveData(); scheduleSync(800);
+    return { queued: true };
+  }
+
   return {
+    capture,
+    // reuniões do WorkHub no formato da agenda do Bit (extras.js mescla com o ICS)
+    agendaEvents() {
+      if (!getToken() || !W().user) return [];
+      return (W().meetings || []).map(m => {
+        const s = Date.parse(m.startsAt), e = m.endsAt ? Date.parse(m.endsAt) : s + 30 * 60000;
+        const link = /^https:\/\//i.test(m.meetingUrl || '') ? m.meetingUrl : '';
+        return { id: 'wh:' + m.id, cal: 'workhub', title: String(m.title || ''), start: s, end: e, allDay: false, location: m.location || (m.projectName ? 'WorkHub · ' + m.projectName : 'WorkHub'), link, whUrl: m.url || '', org: '', desc: '' };
+      }).filter(e => isFinite(e.start));
+    },
     // main.js avisa quando o status de uma demanda muda na Ilha
     onDemandChanged(d, patch) {
       if (patch && 'status' in patch && d && d.workhub && d.workhub.taskId && !d.workhub.gone) scheduleSync(1500);
