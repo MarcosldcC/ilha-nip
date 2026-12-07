@@ -703,17 +703,13 @@ textarea,input,select{background:rgba(0,0,0,calc(.28 * var(--bk)));border-color:
 .sl-h:first-child{padding-top:2px}
 .sl-empty{font-size:11.5px;padding:2px 8px}
 .si .k b.code{color:var(--t-amber)}
-.sl-link{display:flex;align-items:center;gap:6px;font:600 12px var(--font);color:var(--t-blue);padding:10px 8px}
-.sl-link svg{width:13px;height:13px}
 .kchip.code{background:rgba(255,184,107,.16);color:var(--t-amber)}
 .stchip{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(var(--fg),.07);color:var(--muted)}
 .stchip.working{background:rgba(255,138,61,.18);color:var(--t-amber)}
 .stchip.done{background:rgba(91,140,255,.18);color:var(--t-blue)}
-.sess-main.ccmode .chat-foot{display:none}
 .toolrow{align-self:flex-start;display:flex;gap:7px;align-items:center;font:12px var(--mono);color:var(--muted);padding:4px 10px;border-radius:10px;background:rgba(var(--fg),.03);max-width:88%}
 .toolrow svg{width:13px;height:13px;flex:none}
 .toolrow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cc-note{align-self:center;font-size:12px;color:var(--muted);text-align:center;padding:8px 12px;margin-top:6px;border-radius:12px;background:rgba(255,184,107,.06);border:1px solid rgba(255,184,107,.14);max-width:90%}
 .pchip.cc{color:var(--t-amber);cursor:pointer}
 /* cofre: chaves e contas */
 .vault-top{display:flex;gap:8px;align-items:center}
@@ -765,11 +761,7 @@ textarea,input,select{background:rgba(0,0,0,calc(.28 * var(--bk)));border-color:
 .si:hover .badge-n{display:none}
 .si-x:hover{background:rgba(var(--fg),.1);color:var(--ink)}
 .si-x.armed{opacity:1;color:#fff;background:var(--red)}
-.si.hid{opacity:.55}
 .badge-n{grid-column:3;grid-row:1}
-.sl-more{font:600 11.5px var(--font);color:var(--muted);padding:6px 8px;text-align:left;border-radius:8px}
-.sl-more:hover{color:var(--ink);background:rgba(var(--fg),.04)}
-.sl-link{margin-top:4px}
 
 /* chip de música com equalizador animado */
 .pchip.music{display:inline-flex;align-items:center;gap:7px;max-width:190px}
@@ -783,14 +775,8 @@ textarea,input,select{background:rgba(0,0,0,calc(.28 * var(--bk)));border-color:
 @keyframes eq{0%,100%{height:25%}50%{height:100%}}
 @media (prefers-reduced-motion:reduce){.eq i{animation:none;height:60%}}
 /* v1.8 · responder sessões do Claude Code pela Ilha */
-.sess-main.ccmode .chat-foot{display:flex}
-.cc-ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.cc-ctl .lbl{font-size:11.5px;font-weight:600;color:var(--muted)}
-.cc-ctl .segm button{padding:4px 10px;font-size:11.5px}
-.cc-ctl select{width:auto;padding:4px 8px;font-size:12px;border-radius:999px}
 .btn.stop{color:var(--t-red);border-color:rgba(255,93,108,.45)}
 .btn.stop:hover{background:rgba(255,93,108,.15)}
-#ccPerm button[data-p="bypassPermissions"].on{background:linear-gradient(180deg,rgba(255,93,108,.45),rgba(255,93,108,.25));color:#fff}
 /* v1.9 · busca nas sessões */
 .side-top{display:flex;gap:6px;align-items:center}
 .side-top .new-sess{flex:1;width:auto}
@@ -1529,3 +1515,10 @@ mark,.si mark{background:color-mix(in srgb,var(--yellow) 35%,transparent);color:
 .as-ok{border:0;background:none;color:var(--accent);font:inherit;font-size:11.5px;cursor:pointer;padding:0 2px;text-decoration:underline}
 .wh-auto{display:flex;flex-direction:column;gap:6px;margin:0 0 6px 26px}
 .wh-auto select{max-width:420px}
+.wh-steps{margin:0;padding-left:20px;font-size:12.5px;line-height:1.6}
+.wh-locked{margin:0;font-size:12.5px}
+.pchip.aprovar{color:var(--accent);cursor:pointer}
+.nav button{position:relative}
+.nav-n{position:absolute;top:1px;right:1px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--accent);color:#fff;font:700 10px/16px var(--font);text-align:center}
+.nav-n[hidden]{display:none}
+.ap-hint{display:block;font-size:11.5px;color:var(--muted);margin-bottom:4px}

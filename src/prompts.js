@@ -100,7 +100,7 @@ Regras:
 - Perguntas rápidas e simples você responde em "resposta" sem ação.
 - Não invente fatos, horários ou nomes. Não crie nada que não foi pedido.
 - Se só despejar tarefas ("fulano pediu X até quinta"), isso é "demanda".
-- "resposta" deve confirmar o que foi feito em uma frase (ex.: "Lembrete para hoje às 15:00 e demanda anotada."). Quando a ação for "copiloto" ou "geral", "resposta" pode ser "".
+- "resposta" deve confirmar o que foi feito em uma frase (ex.: "Lembrete para hoje às 15:00 e demanda anotada para você aprovar."). Demanda criada aqui ainda precisa ser aprovada pelo usuário: nunca diga que já está na lista ou no WorkHub. Quando a ação for "copiloto" ou "geral", "resposta" pode ser "".
 ${p.nome || p.pessoas.length ? `\n${P.contextoCurto(p)}` : ''}`;
 }
 

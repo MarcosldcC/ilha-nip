@@ -1,5 +1,5 @@
 // Bit — passo a passo de boas-vindas (aparece na 1ª vez; dá para refazer em Config > Primeiros passos).
-// 1 assinatura (Claude ou ChatGPT) → 2 conectar a conta → 3 sobre você → 4 agenda → 5 downloads → 6 personalizar → pronto.
+// 1 assinatura (Claude ou ChatGPT) → 2 conectar a conta → 3 sobre você → 4 agenda → 5 WorkHub (opcional) → 6 downloads → 7 personalizar → pronto.
 (function () {
   // cores do copiloto: mudam o destaque do app e os olhos do robô ('' = padrão)
   const ACCENTS = [['', 'Azul (padrão)', '#0A84FF'], ['#7C4DDB', 'Roxo'], ['#D63384', 'Rosa'], ['#E5383B', 'Vermelho'], ['#E8590C', 'Laranja'], ['#D69E00', 'Amarelo'], ['#1F9D55', 'Verde'], ['#0E8A93', 'Turquesa'], ['#4B5563', 'Grafite']];
@@ -49,8 +49,8 @@
   })();
 
   // ---------- passo a passo ----------
-  const STEPS = ['oi', 'ia', 'login', 'voce', 'agenda', 'baixar', 'jeito', 'fim'];
-  const W = { i: 0, st: null, poll: null, agTab: 'outlook', busy: false };
+  const STEPS = ['oi', 'ia', 'login', 'voce', 'agenda', 'workhub', 'baixar', 'jeito', 'fim'];
+  const W = { i: 0, st: null, poll: null, agTab: 'outlook', busy: false, wh: null };
   const box = $('#wiz');
   const island = () => $('#island');
 
@@ -159,6 +159,21 @@
         ${nav({ can: true, next: n ? 'Continuar' : 'Continuar sem agenda' })}`;
     },
 
+    workhub: () => {
+      const on = !!(W.wh && W.wh.connected);
+      return `<h2>Usa o WorkHub? <small class="muted">opcional</small></h2>
+        <p class="muted">Se a sua equipe usa o WorkHub, as demandas que você aprovar aqui viram tasks lá sozinhas. Não usa? Pule este passo.</p>
+        ${on ? `<div class="wz-status ok"><span class="wz-ok">✓</span> Conectado como ${esc((W.wh.user && W.wh.user.name) || 'você')}.</div>`
+          : `<ol class="wz-steps">
+            <li>Clique em <b>Abrir o WorkHub</b> (abre a página Integrações; entre com a sua conta se pedir).</li>
+            <li>Clique em <b>Gerar token</b> e depois no botão de copiar ao lado do token.</li>
+            <li>Cole aqui embaixo e clique em <b>Conectar</b>.</li></ol>
+            <div class="row"><button class="btn" type="button" id="wzWhOpen">Abrir o WorkHub</button></div>
+            <div class="row wz-paste"><input id="wzWhTok" type="password" placeholder="Cole o token (começa com whk_)" autocomplete="off"><button class="btn primary" type="button" id="wzWhAdd">Conectar</button></div>
+            <div class="muted wz-msg" id="wzWhMsg" role="status"></div>`}
+        ${nav({ can: true, next: on ? 'Continuar' : 'Pular: não uso o WorkHub' })}`;
+    },
+
     baixar: () => {
       const st = W.st || {};
       const it = (ok, t, d, act = '') => `<div class="wz-item ${ok ? 'done' : ''}"><span class="st ${ok ? 'ok' : 'todo'}">${ok ? '✓' : ''}</span><div><b>${t}</b><span>${d}</span></div>${ok ? '' : act}</div>`;
@@ -180,7 +195,7 @@
         <div class="wz-look">
           <div class="wz-preview"><span class="face wz-face" data-face></span><b id="wzPrevName">${esc(botName())}</b></div>
           <div class="wz-look-f">
-            <div class="f"><label for="wzBot">Nome do copiloto</label><input id="wzBot" maxlength="24" value="${esc((S.profile && S.profile.bot) || '')}" placeholder="Bit" autocomplete="off"></div>
+            <div class="f"><label for="wzBot">Nome do copiloto <small>como o robozinho se chama (pode deixar Bit)</small></label><input id="wzBot" maxlength="24" value="${esc((S.profile && S.profile.bot) || '')}" placeholder="Bit" autocomplete="off"></div>
             <div class="f"><span class="lbl2">Cor</span>${swatchesHtml('wzSwatches')}</div>
             <div class="f"><span class="lbl2">Tema</span><div class="seg wz-theme">${[['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Igual ao Windows']].map(([v, l]) => `<button type="button" data-theme2="${v}" class="${(S.settings.theme || 'claro') === v ? 'on' : ''}"><b>${l}</b></button>`).join('')}</div></div>
           </div>
@@ -237,6 +252,20 @@
           const r = await api.agendaAddCal({ name: W.agTab === 'outlook' ? 'Outlook' : 'Google', url: inp.value });
           await status(); render(); setState('seen', `Agenda conectada (${r.events} eventos)`);
         } catch (e) { add.disabled = false; add.textContent = 'Conectar'; const t = String(e && e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); msg.textContent = /net::|ERR_|HTTP|fetch|ENOTFOUND|ECONN/i.test(t) ? 'Não consegui abrir esse link. Confira se copiou o link inteiro (termina em .ics) e se a agenda está publicada.' : t; }
+      };
+      add.addEventListener('click', go_); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go_(); } });
+    },
+    workhub: () => {
+      if (!W.wh) { api.whStatus().then((s) => { W.wh = s || {}; render(); }).catch(() => { W.wh = {}; }); return; }
+      const op = $('#wzWhOpen');
+      if (op) op.addEventListener('click', () => { try { api.openExternal(new URL('/app/configuracoes?aba=integracoes', W.wh.url || W.wh.defaultUrl).toString()); } catch {} });
+      const add = $('#wzWhAdd'), inp = $('#wzWhTok'), msg = $('#wzWhMsg'); if (!add) return;
+      const go_ = async () => {
+        if (!inp.value.trim()) { inp.focus(); return; }
+        add.disabled = true; add.textContent = 'Conectando…'; msg.textContent = '';
+        const r = await api.whConnect({ url: '', token: inp.value });
+        if (r.error) { add.disabled = false; add.textContent = 'Conectar'; msg.textContent = r.error; return; }
+        W.wh = r.status; window.whFillCfg && window.whFillCfg(); render(); setState('seen', 'WorkHub conectado');
       };
       add.addEventListener('click', go_); inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go_(); } });
     },

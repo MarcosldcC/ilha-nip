@@ -4,15 +4,17 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const api = window.ilha;
 
 const PRIO = {
-  agora:   { label: 'Agora',    c: 'var(--orange)' },
-  hoje:    { label: 'Hoje',     c: 'var(--yellow)' },
-  semana:  { label: 'Semana',   c: 'var(--blue)' },
-  espera:  { label: 'Espera',   c: 'var(--muted)' },
-  devolver:{ label: 'Devolver', c: 'var(--purple)' },
+  agora:   { label: 'Agora',    c: 'var(--orange)', hint: 'urgente, faça primeiro' },
+  hoje:    { label: 'Hoje',     c: 'var(--yellow)', hint: 'precisa sair hoje' },
+  semana:  { label: 'Semana',   c: 'var(--blue)', hint: 'dá para fazer nos próximos dias' },
+  espera:  { label: 'Espera',   c: 'var(--muted)', hint: 'parada esperando alguém ou alguma coisa' },
+  devolver:{ label: 'Devolver', c: 'var(--purple)', hint: 'não é sua: devolva para quem deve fazer' },
 };
 const FRENTE = new Proxy({}, { get: (_t, k) => k === 'fora' ? 'Fora das frentes' : ((S.profile && S.profile.frentes) || []).find(f => f.id === k)?.nome || '' });
 const TIPO = { demanda: 'Demanda', plano_dia: 'Plano do dia', fechamento: 'Fechamento', decisao: 'Decisão', conflito: 'Conflito', dado_estranho: 'Dado estranho', checkpoint: 'Checkpoint', dossie: 'Dossiê', ti: 'Pedido técnico', mensagem: 'Mensagem', conversa: 'Conversa' };
 
+// o que cada atalho do Copiloto faz (aparece ao passar o mouse e no texto de ajuda)
+const MODE_TIPS = { 'Bom dia': 'Despeje o que tem para hoje e eu monto o plano do dia', 'Chegou demanda': 'Cole o pedido que chegou: eu separo as demandas e dou prioridade', Conflito: 'Duas pessoas pediram coisas ao mesmo tempo? Eu ajudo a decidir o que fazer primeiro', 'Decisão': 'Descreva a escolha e as opções: eu comparo e recomendo uma', 'Pedido técnico': 'Algo quebrou ou precisa de TI? Eu escrevo o pedido certinho', Mensagem: 'Eu escrevo a mensagem para você mandar', Fechamento: 'No fim do dia: o que fez, o que travou e o que fica para amanhã' };
 const MODES = [
   // genéricos: valem para qualquer trabalho
   ['Bom dia', 'bom dia\nO que está na minha cabeça e na caixa hoje:\n- '],
@@ -185,7 +187,7 @@ function go(t) {
   $$('.view').forEach(v => v.hidden = v.dataset.view !== view);
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   if (sub && window.showTool) window.showTool(sub);
-  if (t === 'chat') { if (curCC) openCC(curCC, true); else if (!cur || !curSess()) openSession(pickDefault()); else { scrollChat(); setTimeout(() => $('#chatInput').focus(), 30); markSeen(); } }
+  if (t === 'chat') { if (!cur || !curSess()) openSession(pickDefault()); else { scrollChat(); setTimeout(() => $('#chatInput').focus(), 30); markSeen(); } }
   if (t === 'home') setTimeout(() => $('#homeInput').focus(), 30);
   if (t === 'demandas') renderDemands();
   if (t === 'foco') renderFocusSelect();
@@ -277,7 +279,7 @@ api.onMode(({ mode, tab: t }) => {
   $('#dropOver').hidden = mode !== 'drop' && !isl.classList.contains('dragging');
   if (mode === 'drop') { wake(); return; }
   if (mode === 'expanded') {
-    if (t === 'bomdia' || t === 'fechamento') { go('chat'); openSession(nipSession().id).then(() => prefill('#chatInput', MODES[t === 'bomdia' ? 0 : 9][1])); }
+    if (t === 'bomdia' || t === 'fechamento') { go('chat'); openSession(nipSession().id).then(() => prefill('#chatInput', MODES.find(m => m[0] === (t === 'bomdia' ? 'Bom dia' : 'Fechamento'))[1])); }
     else if (t) go(t);
     else if (moodNow() === 'done' || moodNow() === 'error') { const u = (S.sessions || []).find(x => x.unread); go('chat'); if (u) openSession(u.id); }
     else go(tab);
@@ -293,10 +295,11 @@ function renderBar() {
   if (n('agora')) chips.push(`<span class="pchip agora">${n('agora')} agora</span>`);
   if (n('hoje')) chips.push(`<span class="pchip hoje">${n('hoje')} hoje</span>`);
   if (n('devolver')) chips.push(`<span class="pchip dev">${n('devolver')} devolver</span>`);
+  const pend = S.demands.filter(d => d.aprovar).length;
+  if (pend) chips.unshift(`<span class="pchip aprovar" data-chip="aprovar" title="Demandas que vieram do chat esperando você aprovar">${pend} para aprovar</span>`);
+  const nb = $('#navPend'); if (nb) { nb.textContent = pend; nb.hidden = !pend; }
   if (window.toolChips) chips.unshift(...window.toolChips());
   if (window.extraChips) chips.unshift(...window.extraChips());
-  const ccw = (window.CCLIST || []).filter(x => x.status === 'working').length;
-  if (ccw) chips.unshift(`<span class="pchip cc" data-chip="cc" title="Sessões do Claude Code trabalhando"><svg viewBox="0 0 24 24"><path d="M5 7l5 5-5 5M12 17h7"/></svg>${ccw} no Claude Code</span>`);
   if (S.updateReady) chips.unshift(`<span class="pchip upd" id="updChip" title="Clique para reiniciar">v${esc(S.updateReady.version)} pronta · reiniciar</span>`);
   if (S.limitBlocked) chips.unshift(`<span class="pchip limit">${esc(S.limitBlocked)}</span>`);
   $('#barChips').innerHTML = chips.join('');
@@ -327,7 +330,7 @@ const GERAL_IDEAS = [
   ['Planejar', 'Me ajuda a planejar '],
 ];
 function renderModes(sel, target, list = MODES) {
-  $(sel).innerHTML = list.map(([l], i) => `<button class="chip-btn" data-i="${i}" type="button">${l}</button>`).join('');
+  $(sel).innerHTML = list.map(([l], i) => `<button class="chip-btn" data-i="${i}" type="button"${MODE_TIPS[l] ? ` title="${esc(MODE_TIPS[l])}"` : ''}>${l}</button>`).join('');
   $$(sel + ' button').forEach(b => b.addEventListener('click', () => prefill(target, list[+b.dataset.i][1])));
 }
 function prefill(sel, text) { const t = $(sel); t.value = text; t.focus(); t.setSelectionRange(text.length, text.length); }
@@ -336,8 +339,15 @@ function prefill(sel, text) { const t = $(sel); t.value = text; t.focus(); t.set
 function approvalHTML(id) {
   const cur = S.demands.find(x => x.id === id);
   if (!cur) return '<span class="ap-st">descartada</span>';
-  if (!cur.aprovar) return `<span class="ap-st ok">aprovada${cur.workhub && cur.workhub.taskId ? ' · no WorkHub' : ''}</span>`;
-  return `<span class="ap-btns"><button type="button" class="btn sm primary" data-ap="ok">Aprovar</button><button type="button" class="btn sm" data-ap="no">Descartar</button></span>`;
+  if (!cur.aprovar) return `<span class="ap-st ok">aprovada${whWhere(cur)}</span>`;
+  return `<span class="ap-hint">Só entra na sua lista depois que você aprovar.</span><span class="ap-btns"><button type="button" class="btn sm primary" data-ap="ok">Aprovar</button><button type="button" class="btn sm" data-ap="no">Descartar</button></span>`;
+}
+// para onde a demanda foi no WorkHub (ou se ainda está indo)
+function whWhere(d) {
+  const w = d.workhub;
+  if (w && w.taskId) return ` · virou task no WorkHub${w.projectName ? ' em ' + esc(w.projectName) : ''}`;
+  if (d.whErr) return ' · não foi para o WorkHub (veja em Demandas)';
+  return window.WH_AUTO && isMineD(d) ? ' · indo para o WorkHub…' : '';
 }
 function demandCard(d) {
   const p = PRIO[d.prioridade] || PRIO.semana;
@@ -347,6 +357,7 @@ function demandCard(d) {
 async function decideDemand(id, ok) {
   S.demands = ok ? await api.approveDemand(id) : await api.removeDemand(id);
   refresh(); refreshApprovals();
+  setState('seen', !ok ? 'Descartada.' : window.WH_AUTO ? `Aprovada. Vai virar task no WorkHub (${whDestLabel()}).` : 'Aprovada: entrou na sua lista.');
 }
 function refreshApprovals() {
   $$('.dcard[data-id] .ap').forEach(el => { el.innerHTML = approvalHTML(el.closest('.dcard').dataset.id); });
@@ -355,7 +366,7 @@ function refreshApprovals() {
 function pillApproval(id) {
   const cur = S.demands.find(x => x.id === id);
   if (!cur || !cur.aprovar) return '<span class="as-ap"></span>';
-  return '<span class="as-ap"><button type="button" class="as-ok" data-ap="ok">aprovar</button></span>';
+  return '<span class="as-ap"><button type="button" class="as-ok" data-ap="ok" title="Só entra na sua lista (e no WorkHub) depois que você aprovar">aprovar para entrar na lista</button></span>';
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-ap]'); if (!b) return;
@@ -389,101 +400,13 @@ function ago(t) {
   if (m < 1) return 'agora'; if (m < 60) return `${m} min`; const h = Math.round(m / 60); if (h < 24) return `${h} h`;
   return new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 }
-// ---------- sessões do Claude Code no PC ----------
-let CC = [], curCC = null, ccMsgsSig = '';
-window.CCLIST = CC;
-const CC_ST = { working: ['working', 'Trabalhando agora…'], waiting: ['done', 'Esperando você'], idle: ['idle', 'Parada'] };
+// ---------- lista de sessões ----------
 const IC_X = '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
-const IC_HIDE = '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a16 16 0 0 1-3.2 3.9M6.6 7.6A16.3 16.3 0 0 0 2.5 12S6 18 12 18a9.5 9.5 0 0 0 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
-const IC_SHOW = '<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>';
-const sessUI = () => { S.meta.sessUI ||= { collapsed: {}, hiddenCC: [] }; S.meta.sessUI.collapsed ||= {}; S.meta.sessUI.hiddenCC ||= []; return S.meta.sessUI; };
+const sessUI = () => { S.meta.sessUI ||= { collapsed: {} }; S.meta.sessUI.collapsed ||= {}; return S.meta.sessUI; };
 const saveSessUI = () => api.setMeta({ sessUI: sessUI() });
-let showHiddenCC = false;
-function siHTML({ cls, data, dot, title, meta, badge, act, tip }) {
-  return `<div class="si ${cls}" ${data} role="button" tabindex="0"><span class="sdot ${dot}"></span><span class="si-b"><div class="t">${title}</div><div class="k">${meta}</div></span>${badge || ''}<button class="si-x" type="button" data-x="${act}" title="${tip}">${act === 'del' ? IC_X : act === 'hide' ? IC_HIDE : IC_SHOW}</button></div>`;
+function siHTML({ cls, data, dot, title, meta, badge, tip }) {
+  return `<div class="si ${cls}" ${data} role="button" tabindex="0"><span class="sdot ${dot}"></span><span class="si-b"><div class="t">${title}</div><div class="k">${meta}</div></span>${badge || ''}<button class="si-x" type="button" data-x="del" title="${tip}">${IC_X}</button></div>`;
 }
-function ccItem(x, hidden) {
-  const [dot, lbl] = CC_ST[x.status] || CC_ST.idle;
-  const st = x.status === 'working' ? `<span class="live-t">${lbl}</span>` : x.status === 'waiting' ? `<span class="wait-t">${lbl}</span>` : ago(x.updatedAt);
-  return siHTML({ cls: `cc ${x.id === curCC ? 'on' : ''} ${hidden ? 'hid' : ''}`, data: `data-cc="${x.id}"`, dot, title: hl(x.title),
-    meta: `<b class="code">${hl(x.project)}</b> · ${st}`, act: hidden ? 'unhide' : 'hide', tip: hidden ? 'Mostrar de novo' : 'Ocultar esta sessão' });
-}
-async function openCC(id, keepScroll) {
-  const x = CC.find(y => y.id === id); if (!x) return;
-  curCC = id; cur = null;
-  $('.sess-main').classList.add('ccmode');
-  renderSessList();
-  const [dot, lbl] = CC_ST[x.status] || CC_ST.idle;
-  $('#sessHead').innerHTML = `<span class="ttl" title="${esc(x.cwd)}">${esc(x.title)}</span><span class="kchip code">${esc(x.project)}</span><span class="stchip ${dot}">${lbl}</span><span class="grow"></span>
-    <button class="btn primary sm" data-a="term" type="button">Abrir no terminal</button><button class="mini" data-a="dir" title="Abrir a pasta do projeto"><svg viewBox="0 0 24 24"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></button><button class="mini" data-a="cmd" title="Copiar o comando para continuar"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>`;
-  $('#sessHead [data-a="term"]').addEventListener('click', () => { api.ccOpen(id); setState('seen', 'Abrindo no terminal…'); });
-  $('#sessHead [data-a="dir"]').addEventListener('click', () => api.ccFolder(id));
-  $('#sessHead [data-a="cmd"]').addEventListener('click', (e) => copy(`cd "${x.cwd}" && claude --resume ${x.id}`, e.currentTarget));
-  const msgs = await api.ccMessages(id);
-  ccMsgsSig = `${id}:${x.updatedAt}`;
-  const box = $('#chat'), atBottom = !keepScroll || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  box.innerHTML = '';
-  for (const m of msgs) {
-    if (m.role === 'tool') {
-      const t = document.createElement('div'); t.className = 'toolrow';
-      t.innerHTML = `<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg><span>${m.items.slice(0, 4).map(esc).join(' · ')}${m.items.length > 4 ? ` · +${m.items.length - 4}` : ''}</span>`;
-      box.appendChild(t);
-    } else box.appendChild(msgEl({ role: m.role, text: m.text }));
-  }
-  if (x.status === 'working') { const t = document.createElement('div'); t.className = 'msg assistant typing'; box.appendChild(t); }
-  const live = document.createElement('div'); live.id = 'cclive'; live.style.display = 'contents'; box.appendChild(live);
-  const note = document.createElement('div'); note.className = 'cc-note'; note.id = 'ccNote';
-  note.title = x.cwd || ''; note.innerHTML = `Responde nesta mesma sessão (<b>${esc(x.project)}</b>), pelo seu plano. Se ela estiver aberta num terminal, feche lá antes.`;
-  box.appendChild(note);
-  $('#ccCtl').hidden = false; $('#chatModes').hidden = true;
-  $('#chatInput').placeholder = x.status === 'working' && !CCRUN[id] ? 'Essa sessão está trabalhando agora… espere terminar' : 'Mandar mensagem para esta sessão do Claude Code…';
-  renderCCLive();
-  if (atBottom) box.scrollTop = box.scrollHeight;
-}
-// ---- mandar mensagem para a sessão do Claude Code ----
-const CCRUN = {};
-const ccPerm = () => S.meta.ccPerm || 'acceptEdits';
-function paintCCCtl() {
-  $$('#ccPerm button').forEach(b => b.classList.toggle('on', b.dataset.p === ccPerm()));
-  $('#ccModel').value = S.meta.ccModel || '';
-  $('#ccStop').hidden = !CCRUN[curCC];
-}
-$$('#ccPerm button').forEach(b => b.addEventListener('click', async () => {
-  if (b.dataset.p === 'bypassPermissions' && !b.dataset.ok) { b.dataset.ok = '1'; setState('error', 'Cuidado: "Tudo" libera até comandos. Clique de novo para confirmar.'); setTimeout(() => delete b.dataset.ok, 4000); return; }
-  S.meta = await api.setMeta({ ccPerm: b.dataset.p }); paintCCCtl();
-}));
-$('#ccModel').addEventListener('change', async (e) => { S.meta = await api.setMeta({ ccModel: e.target.value }); });
-$('#ccStop').addEventListener('click', () => curCC && api.ccStop(curCC));
-function renderCCLive() {
-  const el = $('#cclive'); if (!el) return;
-  paintCCCtl();
-  const R = CCRUN[curCC]; el.innerHTML = '';
-  if (!R) return;
-  el.appendChild(msgEl({ role: 'user', text: R.user }));
-  if (R.tools.length) { const t = document.createElement('div'); t.className = 'toolrow'; t.innerHTML = `<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.5 2.5-2.5-.5-.5-2.5z"/></svg><span>${R.tools.slice(-4).map(esc).join(' · ')}${R.tools.length > 4 ? ` · +${R.tools.length - 4}` : ''}</span>`; el.appendChild(t); }
-  const a = document.createElement('div'); a.className = 'msg assistant typing'; a.innerHTML = md(R.text || ''); el.appendChild(a);
-  const box = $('#chat'); box.scrollTop = box.scrollHeight;
-}
-async function ccSend(text) {
-  const id = curCC, x = CC.find(y => y.id === id); if (!x) return;
-  if (CCRUN[id]) { setState('error', 'Espere a resposta anterior terminar (ou clique em Parar).'); return; }
-  if (x.status === 'working') { setState('error', 'Essa sessão está trabalhando agora. Espere ela terminar.'); return; }
-  CCRUN[id] = { user: text, text: '', tools: [] };
-  renderCCLive(); setState('working', `Mandando para o Claude Code · ${x.project}`);
-  const r = await api.ccSend(id, text, ccPerm(), S.meta.ccModel || '');
-  if (!r.ok && CCRUN[id]) { delete CCRUN[id]; renderCCLive(); setState('error', r.error); }
-}
-api.onCCDelta(({ id, text }) => { const R = CCRUN[id]; if (!R) return; R.text += text; if (id === curCC) renderCCLive(); });
-api.onCCTool(({ id, label }) => { const R = CCRUN[id]; if (!R) return; R.tools.push(label); if (id === curCC) renderCCLive(); });
-api.onCCDone(({ id }) => { delete CCRUN[id]; setState('seen', 'Claude Code respondeu'); setTimeout(() => { if (curCC === id) openCC(id, true); else renderSessList(); }, 700); });
-api.onCCError(({ id, error }) => { delete CCRUN[id]; setState('error', error); if (curCC === id) openCC(id, true); });
-api.onCC((l) => {
-  CC = l; window.CCLIST = l; renderSessList(); renderBar();
-  if (curCC && tab === 'chat' && !CCRUN[curCC]) { const x = CC.find(y => y.id === curCC); if (x && `${x.id}:${x.updatedAt}` !== ccMsgsSig) openCC(curCC, true); }
-});
-api.onCCFinished((x) => setState('seen', `Claude Code terminou · ${x.project}`));
-api.ccList().then((l) => { CC = l; window.CCLIST = l; renderSessList(); renderBar(); });
-window.openCC = openCC;
 
 // ---- busca nas sessões ----
 const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -509,28 +432,10 @@ function renderSessList() {
   const ui = sessUI(), q = sessQuery();
   const ss = [...(S.sessions || [])].sort((a, b) => (b.status === 'working') - (a.status === 'working') || b.updatedAt - a.updatedAt)
     .filter(s => !q || norm(`${s.title} ${s.preview} ${s.kind === 'nip' ? 'copiloto' : 'geral assistente'} ${s.model}`).includes(q));
-  const hid = new Set(ui.hiddenCC);
-  const ccMatch = (x) => !q || norm(`${x.title} ${x.project} ${x.lastPrompt} ${x.model}`).includes(q);
-  const vis = CC.filter(x => !hid.has(x.id) && ccMatch(x)), hidden = CC.filter(x => hid.has(x.id) && ccMatch(x));
 
-  if (q) {
-    // buscando: grupos sempre abertos e as ocultas também entram (marcadas)
-    const cc = [...vis.map(x => ccItem(x, false)), ...hidden.map(x => ccItem(x, true))];
-    const head = (t, n) => `<div class="sl-h static"><span>${t}</span><span class="cnt">${n}</span></div>`;
-    $('#sessList').innerHTML = (ss.length ? `<div class="sl-g">${head('No Bit', ss.length)}<div class="sl-body">${ilhaHTML(ss)}</div></div>` : '')
-      + (cc.length ? `<div class="sl-g">${head('Claude Code no PC', cc.length)}<div class="sl-body">${cc.join('')}</div></div>` : '')
-      + (ss.length + cc.length ? '' : `<p class="muted sl-empty">Nada encontrado para “${esc($('#sessQ').value.trim())}”.</p>`);
-    wireSessList(ui);
-    return;
-  }
-
-  const ccBody = (vis.length ? vis.map(x => ccItem(x, false)).join('') : `<p class="muted sl-empty">${CC.length ? 'Todas ocultas.' : 'Nenhuma sessão do Claude Code nos últimos 7 dias.'}</p>`)
-    + (hidden.length ? `<button class="sl-more" type="button" id="toggleHidden">${showHiddenCC ? 'Esconder' : 'Ver'} ocultas (${hidden.length})</button>` + (showHiddenCC ? hidden.map(x => ccItem(x, true)).join('') : '') : '');
-  const group = (key, title, n, live, body) => `<div class="sl-g ${ui.collapsed[key] ? 'closed' : ''}"><button class="sl-h" type="button" data-g="${key}"><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg><span>${title}</span><span class="cnt">${n}</span>${live ? `<span class="live">${live}</span>` : ''}</button><div class="sl-body">${body}</div></div>`;
-  $('#sessList').innerHTML = group('ilha', 'No Bit', ss.length, ss.filter(s => s.status === 'working').length, ilhaHTML(ss))
-    + group('cc', 'Claude Code no PC', vis.length, vis.filter(x => x.status === 'working').length, ccBody)
-    + `<button class="sl-link" type="button" id="claudeAi">Chats do claude.ai <svg viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8"/></svg></button>`;
-  $$('#sessList .sl-h[data-g]').forEach(b => b.addEventListener('click', () => { ui.collapsed[b.dataset.g] = !ui.collapsed[b.dataset.g]; saveSessUI(); renderSessList(); }));
+  const head = (t, n) => `<div class="sl-h static"><span>${t}</span><span class="cnt">${n}</span></div>`;
+  $('#sessList').innerHTML = ss.length ? `<div class="sl-g">${head('Conversas', ss.length)}<div class="sl-body">${ilhaHTML(ss)}</div></div>`
+    : (q ? `<p class="muted sl-empty">Nada encontrado para “${esc($('#sessQ').value.trim())}”.</p>` : '<p class="muted sl-empty">Nenhuma conversa ainda.</p>');
   wireSessList(ui);
 }
 function ilhaHTML(ss) {
@@ -544,14 +449,12 @@ function ilhaHTML(ss) {
 }
 function wireSessList(ui) {
   $$('#sessList .si').forEach(el => {
-    const open = () => (el.dataset.cc ? openCC(el.dataset.cc) : openSession(el.dataset.id));
+    const open = () => openSession(el.dataset.id);
     el.addEventListener('click', open);
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
     el.querySelector('.si-x').addEventListener('click', async (e) => {
       e.stopPropagation();
       const b = e.currentTarget, a = b.dataset.x;
-      if (a === 'hide') { ui.hiddenCC.push(el.dataset.cc); saveSessUI(); if (curCC === el.dataset.cc) openSession(pickDefault()); else renderSessList(); return; }
-      if (a === 'unhide') { ui.hiddenCC = ui.hiddenCC.filter(i => i !== el.dataset.cc); saveSessUI(); renderSessList(); return; }
       if (a === 'del') {
         if (!b.classList.contains('armed')) { b.classList.add('armed'); b.title = 'Clique de novo para apagar'; setTimeout(() => b.classList.remove('armed'), 2500); return; }
         const r = await api.deleteSession(el.dataset.id);
@@ -561,19 +464,16 @@ function wireSessList(ui) {
       }
     });
   });
-  const th = $('#toggleHidden'); if (th) th.addEventListener('click', () => { showHiddenCC = !showHiddenCC; renderSessList(); });
-  const ca = $('#claudeAi'); if (ca) ca.addEventListener('click', () => api.openExternal('https://claude.ai/recents'));
 }
 async function openSession(id) {
   if (!id) return;
-  cur = id; curCC = null; $('.sess-main').classList.remove('ccmode'); $('#ccCtl').hidden = true; $('#chatModes').hidden = false;
+  cur = id;
   const full = await api.getSession(id);
   FULL[id] = full ? full.messages : [];
   renderSessList(); renderSessHead(); renderChat(); markSeen();
   setTimeout(() => $('#chatInput').focus(), 30);
 }
 function renderSessHead() {
-  if (curCC) return;
   const s = curSess(), head = $('#sessHead');
   if (!s) { head.innerHTML = ''; return; }
   head.innerHTML = `<span class="ttl" title="Clique para renomear">${esc(s.title)}</span>
@@ -610,7 +510,7 @@ function renderChat() {
   if (!msgs.length && !LIVE[cur]) {
     box.innerHTML = s && s.kind === 'geral'
       ? `<div class="chat-empty"><b>Fala comigo!</b>Aqui vale qualquer pedido: e-mail, resumo, explicação, código, pesquisa na web. Usando o ${MODEL_LABEL[s.model]} pelo seu plano.</div>`
-      : `<div class="chat-empty"><b>Despeja que eu organizo.</b>O JEV classifica e prioriza cada demanda, e eu separo os pedidos e respondo pelo seu plano.</div>`;
+      : `<div class="chat-empty"><b>Despeja que eu organizo.</b>Cole ou fale o que chegou: eu separo as demandas, dou prioridade e você aprova o que entra na lista. Os botões abaixo começam um texto pronto (passe o mouse para ver o que cada um faz).</div>`;
   }
   for (const m of msgs) {
     if (m.role === 'meta') box.appendChild(clsEl(m));
@@ -658,8 +558,7 @@ function wireComposer(inputSel, btnSel, target) {
   const ta = $(inputSel);
   const go_ = async () => {
     const v = ta.value; if (!v.trim()) return; ta.value = '';
-    if (!target && curCC) { ccSend(v.trim()); return; }
-    const sid = target ? await target() : cur;
+        const sid = target ? await target() : cur;
     send(v, sid);
   };
   ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go_(); } });
@@ -731,7 +630,10 @@ async function assistSend(text) {
         if (a.tipo === 'copiloto') { item.r = item.r || 'Mandei pro Copiloto.'; setTimeout(() => toCopiloto(text), 300); }
         if (a.tipo === 'geral') { item.r = item.r || 'Abrindo no Assistente.'; const g = await geralSession(); setTimeout(async () => { go('chat'); await openSession(g.id); send(text, g.id); }, 300); }
       }
-      setState(item.feitos.length ? 'seen' : 'idle', item.feitos.length ? 'Feito!' : undefined);
+      // demanda do chat só entra na lista depois de aprovada: deixa isso claro na resposta
+      const pend = (item.feitos || []).filter(f => f.tipo === 'demanda' && S.demands.some(d => d.id === f.id && d.aprovar)).length;
+      if (pend) item.r = (item.r ? item.r + '\n\n' : '') + (pend === 1 ? 'A demanda está esperando você aprovar: clique em "aprovar" logo abaixo (ou em Demandas).' : `${pend} demandas esperando você aprovar: clique em "aprovar" em cada uma (ou em Demandas > Aprovar todas).`);
+      setState(item.feitos.length ? 'seen' : 'idle', pend ? `${pend} para aprovar` : item.feitos.length ? 'Feito!' : undefined);
     }
   } catch (e) {
     Object.assign(item, { pending: false, r: '', warnings: [String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')] });
@@ -823,7 +725,7 @@ function renderDemands() {
     const items = sortDemands(S.demands.filter(d => !d.aprovar && isMineD(d) && (g === 'feito' ? d.status === 'feito' : d.status !== 'feito' && d.prioridade === g)));
     if (!items.length) return '';
     const p = PRIO[g] || { label: 'Feitas', c: 'var(--green)' };
-    return `<div><div class="grp-h" style="--c:${p.c}">${p.label} <span class="n">${items.length}</span></div>${items.map(itemHTML).join('')}</div>`;
+    return `<div><div class="grp-h" style="--c:${p.c}">${p.label} <span class="n">${items.length}</span>${p.hint ? `<span class="hint">${p.hint}</span>` : ''}</div>${items.map(itemHTML).join('')}</div>`;
   }).join('');
   const others = sortDemands(S.demands.filter(d => !d.aprovar && !isMineD(d) && d.status !== 'feito'));
   if (others.length) box.innerHTML += `<div class="others"><button type="button" class="grp-h others-h" id="othersTgl" style="--c:var(--faint)"><svg class="dchev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>De outras pessoas (só acompanhar) <span class="n">${others.length}</span></button>${showOthers ? others.map(itemHTML).join('') : ''}</div>`;
@@ -892,7 +794,13 @@ $('#addForm').addEventListener('submit', async (e) => {
   const t = $('#addTitle').value.trim(); if (!t) return;
   S.demands = await api.addDemand({ titulo: t, prioridade: $('#addPrio').value, quem: 'Eu', esforco: 'M' });
   $('#addTitle').value = ''; refresh();
+  setState('seen', window.WH_AUTO ? `Adicionada. Vai virar task no WorkHub (${whDestLabel()}).` : 'Adicionada na sua lista.');
 });
+// para onde o envio automático manda (texto de Config > WorkHub > "Vão para")
+function whDestLabel() {
+  const sel = $('#whAutoDest');
+  return sel && sel.value ? sel.options[sel.selectedIndex].text : 'último projeto que você usou, ou o seu Pessoal';
+}
 $('#clearDone').addEventListener('click', async () => { S.demands = await api.clearDone(); refresh(); });
 function refresh() { renderBar(); renderTop(); if (tab === 'demandas') renderDemands(); renderFocusSelect(); refreshApprovals(); }
 window.refreshDemands = refresh;
@@ -1042,6 +950,7 @@ $('#cfgForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (window.saveBotPending) await window.saveBotPending();
   if ($('#pfNome').value.trim()) await saveProfile(); // o perfil também vale pelo botão de baixo
+  const whR = window.whConnectPending ? await window.whConnectPending() : null;
   const r = await api.saveSettings({
     jevKey: $('#cfgJev').value, ghToken: $('#cfgGh').value, jevModel: $('#cfgJevModel').value.trim() || 'jev-latest', engine: $('#cfgEngine').value, writeModel: $('#cfgWrite').value,
     claudePath: $('#cfgClaudePath').value.trim(), ai: $('#cfgAi').value, codexPath: $('#cfgCodexPath').value.trim(),
@@ -1051,7 +960,7 @@ $('#cfgForm').addEventListener('submit', async (e) => {
   });
   S.settings = r.settings; S.hasJev = r.hasJev; S.hasGh = r.hasGh; if (r.engine) S.engine = r.engine; fillCfg(); renderEngine(); applyTheme();
   if (!F.running) setFocusMinutes(S.settings.focusMinutes);
-  $('#cfgMsg').textContent = r.hasJev ? 'Salvo.' : `Salvo. Sem a chave do JEV, o ${fastName()} classifica e prioriza.`; renderSetup(); renderSessHead();
+  $('#cfgMsg').textContent = whR && whR.error ? `Salvo, mas o WorkHub não conectou: ${whR.error}` : whR && whR.ok ? 'Salvo e WorkHub conectado.' : r.hasJev ? 'Salvo.' : `Salvo. Sem a chave do JEV, o ${fastName()} classifica e prioriza.`; renderSetup(); renderSessHead();
   if (state === 'error') setState('idle');
   setTimeout(() => $('#cfgMsg').textContent = '', 3500);
 });
@@ -1256,7 +1165,7 @@ async function stopVoice() {
     setState('idle');
     const collapsed = $('#island').classList.contains('collapsed');
     if (S.settings.voiceAutoSend !== false) {
-      if (!collapsed && tab === 'chat' && V.target !== '#homeInput') { if (curCC) ccSend(text); else send(text, cur || nipSession()?.id); return; }
+      if (!collapsed && tab === 'chat' && V.target !== '#homeInput') { send(text, cur || nipSession()?.id); return; }
       // fora do chat (ou com a ilha fechada): o Bit entende e faz
       if (collapsed) api.expand('home'); go('home');
       assistSend(text);

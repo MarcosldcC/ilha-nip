@@ -1,8 +1,8 @@
 {
-  "version": "1.24.1",
+  "version": "1.25.0",
   "minShell": 1,
-  "date": "2026-12-07T21:50:39.720Z",
-  "notes": "Demandas do chat pedem aprovação e, ao aprovar ou adicionar à mão, viram task no WorkHub sozinhas; atualização ao abrir mais confiável",
+  "date": "2026-12-07T23:02:16.386Z",
+  "notes": "Sai a lista de sessões do Claude Code no PC. WorkHub: conectar ficou mais fácil (aceita token com texto em volta, Salvar também conecta, passo no assistente de boas-vindas), aprovação de demandas mais visível e mensagens mais claras.",
   "files": [
     {
       "path": "assets/icon.png",
@@ -11,10 +11,6 @@
     {
       "path": "assets/tray.png",
       "sha256": "ffaca17a1e23ec8f49ec1e8b9aef806e6bb006a62634926f7a894190dd46b0fe"
-    },
-    {
-      "path": "cc.js",
-      "sha256": "b517f05935c5fece861e7ec18a27e2f6bdb1343fb526f51fbb66962ea0947243"
     },
     {
       "path": "convert.js",
@@ -30,11 +26,11 @@
     },
     {
       "path": "main.js",
-      "sha256": "7e43dcc62c9a4a0485516745deaa70ddda354f071c218954a21524857a171f74"
+      "sha256": "b9b7a775c997633d22d0550b45166f66ee07181738c3089d58176b69656d8cd5"
     },
     {
       "path": "preload.js",
-      "sha256": "62fac0ab1f0d8bf06361ca774add3b478d8cd0619f84c2cb1788a2e8b9636de4"
+      "sha256": "f07476133066190d9e05e1e02836a168920509ff43c63089704ac93c800f1a9e"
     },
     {
       "path": "profile.js",
@@ -42,11 +38,11 @@
     },
     {
       "path": "prompts.js",
-      "sha256": "fe53ce595652522736092e6d5dc02ea19ea0144f0024cf8114b05b05a40cafda"
+      "sha256": "e8e2c88ccf819a73f32ea906c79d7f4124ff6f085da554e7d82addc4f58c3ff0"
     },
     {
       "path": "renderer/app.js",
-      "sha256": "43e57c18288e61865e033014029f07ef54bf767c31558e7740b210b9552f6e54"
+      "sha256": "90133de850a7742ae9ea565d5b5565f195f972764b97b9a28a50adaf8be5cb27"
     },
     {
       "path": "renderer/calc.js",
@@ -58,15 +54,15 @@
     },
     {
       "path": "renderer/index.html",
-      "sha256": "18f0a4d4b9892d0f06a72059a58d3f09739d9cf84dc6cd4e51ecbee7e16ee27c"
+      "sha256": "dccd89358daf67345bf073b1b05fe5b416f16ae607a537f6e5135ca791d363d1"
     },
     {
       "path": "renderer/style.css",
-      "sha256": "9af9638f867fe3e4ce1e09b892ae9bcb7424453903c8bf10db12291671cc2764"
+      "sha256": "79db866f716a51f9da527a9c8b095d6805d3fbcf939bda0da0e53df5e62343d8"
     },
     {
       "path": "renderer/tools.js",
-      "sha256": "04313ee6d5a5d83af1d0e9b79fe33938ad218f5117d0901d72f5d29822a740fa"
+      "sha256": "ad46a7c03ce0d15ebc46d932dcf8d699bf7b0ae4bd286fed911d8f7fa5d03bd1"
     },
     {
       "path": "renderer/vendor/LICENSES.txt",
@@ -98,11 +94,11 @@
     },
     {
       "path": "renderer/wizard.js",
-      "sha256": "fd50b9643b9befb600e45370c367e0f4dfec4b3958c590c51e986a2480617add"
+      "sha256": "049c32867c71465b134207ae9ddab546531596afb57199f2f773697e6d472602"
     },
     {
       "path": "renderer/workhub.js",
-      "sha256": "f5091550fd23018f76c5ff6be95b1383a7d73381945245f8fdc1bad32f3f37d0"
+      "sha256": "41a38881a426025b6b568315b5c0f5ade532c6822aa8c5a70df7c00dd05763c2"
     },
     {
       "path": "tools.js",
@@ -118,7 +114,7 @@
     },
     {
       "path": "workhub.js",
-      "sha256": "7e1e8f186cc339724d3edac2c902fad2a06d1ec8822e61657130757e4378bba6"
+      "sha256": "69def44695e116d8b3f207137d999e80b2e9f99866e4c5eaa3746261267875d4"
     }
   ]
 }

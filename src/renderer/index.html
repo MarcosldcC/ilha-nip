@@ -106,18 +106,6 @@
           <div class="chat" id="chat"></div>
           <div class="chat-foot">
             <div class="modes small" id="chatModes"></div>
-            <div class="cc-ctl" id="ccCtl" hidden>
-              <span class="lbl">Pode</span>
-              <div class="segm" id="ccPerm">
-                <button type="button" data-p="plan" title="Só lê os arquivos e responde/planeja. Não altera nada.">Só ler</button>
-                <button type="button" data-p="acceptEdits" title="Pode criar e editar arquivos do projeto. Comandos no terminal continuam bloqueados.">Editar arquivos</button>
-                <button type="button" data-p="auto" title="O Claude decide sozinho o que é seguro fazer.">Automático</button>
-                <button type="button" data-p="bypassPermissions" title="Libera tudo, inclusive comandos. Use só em projetos que você confia.">Tudo</button>
-              </div>
-              <select id="ccModel" title="Modelo para esta mensagem"><option value="">Modelo da sessão</option><option value="haiku">Haiku</option><option value="sonnet">Sonnet</option><option value="opus">Opus</option></select>
-              <span class="grow"></span>
-              <button class="btn sm stop" type="button" id="ccStop" hidden>■ Parar</button>
-            </div>
             <div class="composer">
               <textarea id="chatInput" rows="2" placeholder="Escreve do jeito que vier…"></textarea>
               <button class="mic" type="button" title="Falar (Ctrl+Alt+V)"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
@@ -151,7 +139,7 @@
     <section class="view" data-view="demandas" hidden>
       <div class="dem-head">
         <form id="addForm" class="add">
-          <input id="addTitle" placeholder="Adicionar demanda rápida (sem IA)…" autocomplete="off">
+          <input id="addTitle" placeholder="Adicionar uma demanda direto na lista (já entra aprovada)…" autocomplete="off">
           <select id="addPrio" title="Prioridade">
             <option value="agora">Agora</option><option value="hoje">Hoje</option><option value="semana" selected>Semana</option><option value="espera">Espera</option><option value="devolver">Devolver</option>
           </select>
@@ -487,13 +475,16 @@
 
         <section class="cfg-sec" id="cs-wh">
           <h3>WorkHub <small class="muted">opcional</small></h3>
-          <p class="muted">Envie suas demandas como tasks no WorkHub, em qualquer equipe e projeto em que você pode criar tasks. Quando concluir de um lado, conclui do outro.</p>
+          <p class="muted">Suas demandas viram tasks no WorkHub. Quando concluir de um lado, conclui do outro.</p>
+          <ol class="wh-steps muted" id="whSteps"><li>Clique em <b>Gerar um token no WorkHub</b> (abre o WorkHub em Configurações › Integrações).</li><li>Lá, clique em <b>Gerar token</b> e depois no botão de copiar ao lado do token.</li><li>Volte aqui, cole no campo <b>Token pessoal</b> e clique em <b>Conectar</b>.</li></ol>
           <div class="wh-conn" id="whConn"></div>
           <div class="fgrid">
-            <div class="f"><label for="whUrl">Endereço do WorkHub</label><input id="whUrl" placeholder="https://workhub-khaki.vercel.app" autocomplete="off"></div>
+            <div class="f"><label for="whUrl">Endereço do WorkHub <small>já vem preenchido, não precisa mudar</small></label><input id="whUrl" placeholder="https://workhub-khaki.vercel.app" autocomplete="off"></div>
             <div class="f"><label for="whToken">Token pessoal <small>começa com whk_</small></label><input id="whToken" type="password" placeholder="cole o token gerado no WorkHub" autocomplete="off"><button class="link sm" type="button" id="whGetToken">Gerar um token no WorkHub</button></div>
           </div>
-          <div class="checks">
+          <div class="sec-foot"><button class="btn primary" type="button" id="whConnectBtn">Conectar</button><button class="btn" type="button" id="whSyncBtn" hidden>Sincronizar agora</button><button class="link sm" type="button" id="whDisconnectBtn" hidden>Desconectar</button><span class="muted" id="whMsg" role="status"></span></div>
+          <p class="muted wh-locked" id="whLocked">Depois de conectar, aparecem aqui as opções (para onde vão as tasks, o que sincronizar).</p>
+          <div class="checks" id="whOpts" hidden>
             <label><input type="checkbox" id="whAutoChk"> <span>Criar a task no WorkHub sozinho quando eu aprovar uma demanda do chat ou adicionar uma à mão</span></label>
             <div class="wh-auto" id="whAutoBox">
               <label class="lbl" for="whAutoDest">Vão para</label>
@@ -508,7 +499,6 @@
             <label><input type="checkbox" id="whNotifyChk"> <span>Mostrar as notificações do WorkHub no Windows <span class="muted">(clicar abre as notificações)</span></span></label>
             <label><input type="checkbox" id="whAgendaChk"> <span>Copiar minha agenda (Outlook/Google) para o meu Pessoal no WorkHub <span class="muted">(só você vê)</span></span></label>
           </div>
-          <div class="sec-foot"><button class="btn primary" type="button" id="whConnectBtn">Conectar</button><button class="btn" type="button" id="whSyncBtn" hidden>Sincronizar agora</button><button class="link sm" type="button" id="whDisconnectBtn" hidden>Desconectar</button><span class="muted" id="whMsg" role="status"></span></div>
         </section>
 
         <section class="cfg-sec" id="cs-app">
@@ -555,7 +545,7 @@
     <div class="nav-cap">
       <button data-tab="home" class="on" data-tip="Início"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg></button>
       <button data-tab="chat" data-tip="Copiloto e conversas"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="4.5"/><path d="M12 7V4M9.5 12v1.5M14.5 12v1.5"/></svg></button>
-      <button data-tab="demandas" data-tip="Demandas"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h7"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg></button>
+      <button data-tab="demandas" data-tip="Demandas"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h7"/><circle cx="4.5" cy="6" r="1.2"/><circle cx="4.5" cy="12" r="1.2"/><circle cx="4.5" cy="18" r="1.2"/></svg><span class="nav-n" id="navPend" hidden></span></button>
       <button data-tab="foco" data-tip="Foco"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 2.5h5"/></svg></button>
       <i class="nav-sep" aria-hidden="true"></i>
       <button data-tab="t:agenda" data-tip="Agenda e lembretes"><svg viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span class="recdot ag-dot" id="agDot" hidden></span></button>

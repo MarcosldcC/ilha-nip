@@ -16,6 +16,18 @@ const TIMEOUT = 15000;
 // Bit -> WorkHub
 const PRIO_MAP = { agora: 'urgent', hoje: 'high', semana: 'medium', espera: 'low', devolver: 'low' };
 
+// Lê o que a pessoa colou: tira aspas, espaços e texto em volta; aceita o token colado no campo do endereço.
+function cleanConnect(url, token) {
+  const find = (x) => { const m = String(x || '').match(/whk_[A-Za-z0-9_-]*/); return m ? m[0] : ''; };
+  const rawTok = String(token || '').trim(), rawUrl = String(url || '').trim();
+  let t = find(rawTok), urlIn = rawUrl;
+  if (!t && find(rawUrl)) { t = find(rawUrl); urlIn = ''; } // colou o token no campo do endereço
+  if (rawTok && !t) return { error: /^https?:|.(app|com|br)/i.test(rawTok) ? 'Isso é um endereço, não o token. O token começa com whk_ e fica no campo "Token pessoal".' : 'Esse não parece um token do WorkHub: ele começa com whk_. Gere um no WorkHub e use o botão de copiar.' };
+  if (t && !TOKEN_RE.test(t)) return { error: t.length < 44 ? 'O token parece cortado (está curto demais). Volte ao WorkHub, use o botão de copiar ao lado do token e cole de novo.' : 'O token está comprido demais. Cole só o token (começa com whk_), sem mais nada junto.' };
+  const u = normalizeUrl(urlIn);
+  if (!u) return { error: 'Endereço inválido. Deixe o campo do endereço vazio para usar o padrão.' };
+  return { url: u, token: t };
+}
 function normalizeUrl(input) {
   let s = String(input || '').trim();
   if (!s) return DEFAULT_URL;
@@ -334,10 +346,9 @@ function register(ctx) {
   ipcMain.handle('wh:status', () => status());
 
   ipcMain.handle('wh:connect', async (_e, { url, token } = {}) => {
-    const u = normalizeUrl(url);
-    if (!u) return { error: 'Endereço inválido. Use o link do WorkHub com https://.' };
-    const t = String(token || '').trim();
-    if (t && !TOKEN_RE.test(t)) return { error: 'Esse não parece um token do WorkHub (começa com whk_).' };
+    const r = cleanConnect(url, token);
+    if (r.error) return { error: r.error };
+    const u = r.url, t = r.token;
     const useToken = t || getToken();
     if (!useToken) return { error: 'Cole o token gerado no WorkHub.' };
     try {
@@ -561,4 +572,4 @@ function register(ctx) {
   };
 }
 
-module.exports = { register, normalizeUrl, PRIO_MAP, DEFAULT_URL };
+module.exports = { register, normalizeUrl, cleanConnect, PRIO_MAP, DEFAULT_URL };

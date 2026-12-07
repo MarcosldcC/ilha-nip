@@ -11,7 +11,6 @@ let extrasHandle = null;
 const tools = require('./tools');
 const workhub = require('./workhub');
 let workhubHandle = null;
-const cc = require('./cc');
 const conv = require('./convert');
 let toolsHandle = null;
 const { jev, jevPing, runClaude, findClaude, runCodex, findCodex, codexLoggedIn } = require('./engine');
@@ -745,71 +744,6 @@ ipcMain.handle('conv:heic', convWrap((o) => conv.heic(convRoot(), { ...o, outDir
 ipcMain.handle('conv:office', convWrap((o) => conv.office({ ...o, outDir: o.outDir || path.dirname(o.input) })));
 ipcMain.handle('conv:html', convWrap((o) => conv.htmlToPdf(BrowserWindow, o)));
 
-// ---------- sessões do Claude Code no PC ----------
-let ccList = [], ccSig = '';
-function ccScan() {
-  let l = [];
-  try { l = cc.list(7); } catch { l = []; }
-  const sig = l.map(x => `${x.id}:${x.status}:${Math.round(x.updatedAt / 1000)}`).join('|');
-  if (sig === ccSig) return;
-  const prev = new Map(ccList.map(x => [x.id, x.status]));
-  ccSig = sig; ccList = l;
-  win && !win.isDestroyed() && win.webContents.send('cc:changed', l);
-  for (const x of l) {
-    if (prev.get(x.id) === 'working' && x.status === 'waiting') {
-      win && win.webContents.send('cc:finished', { id: x.id, title: x.title, project: x.project });
-      if (mode !== 'expanded' && Notification.isSupported()) new Notification({ title: `Claude Code · ${x.project}`, body: `Terminou: ${x.title}`, silent: true }).show();
-    }
-  }
-}
-ipcMain.handle('cc:list', () => { ccScan(); return ccList; });
-ipcMain.handle('cc:messages', (_e, id) => { const x = ccList.find(y => y.id === id); return x ? cc.messages(x.file) : []; });
-ipcMain.handle('cc:open', (_e, id) => { const x = ccList.find(y => y.id === id); if (x) cc.openInTerminal(x, findClaude(DATA.settings.claudePath)); return !!x; });
-// mandar mensagem para uma sessão do Claude Code sem abrir o terminal (claude -p --resume)
-const ccRun = new Map();
-ipcMain.handle('cc:send', async (_e, { id, text, perm, model }) => {
-  let x = ccList.find(y => y.id === id);
-  if (!x) { ccScan(); x = ccList.find(y => y.id === id); }
-  if (!x) return { ok: false, error: 'Sessão não encontrada.' };
-  if (ccRun.has(id)) return { ok: false, error: 'Ainda estou mandando a mensagem anterior para essa sessão.' };
-  if (x.status === 'working') return { ok: false, error: 'Essa sessão está trabalhando agora (provavelmente num terminal). Espere ela terminar.' };
-  if (!MOCK && (!x.cwd || !fs.existsSync(x.cwd))) return { ok: false, error: 'A pasta do projeto dessa sessão não existe mais neste PC.' };
-  const send = (ch, p) => win && !win.isDestroyed() && win.webContents.send(ch, { id, ...p });
-  const mode_ = ['plan', 'acceptEdits', 'auto', 'bypassPermissions'].includes(perm) ? perm : 'acceptEdits';
-  const args = ['--resume', id, '--permission-mode', mode_, ...(MODEL_OK.includes(model) ? ['--model', model] : [])];
-  try {
-    let full;
-    if (MOCK) {
-      ccRun.set(id, { kill() {} });
-      await new Promise(r => setTimeout(r, 400)); send('cc:tool', { label: 'Read: src/app.js' });
-      await new Promise(r => setTimeout(r, 400)); send('cc:tool', { label: 'Edit: src/app.js' });
-      full = 'Pronto! Ajustei o **app.js** como você pediu e rodei a checagem de sintaxe.';
-      for (const w of full.split(/(?<= )/)) { send('cc:delta', { text: w }); await new Promise(r => setTimeout(r, 30)); }
-    } else {
-      full = await runClaude({ bin: findClaude(DATA.settings.claudePath), workDir: workDir(), cwd: x.cwd, rawArgs: args, prompt: text, timeoutMs: 30 * 60 * 1000,
-        onProc: (c) => ccRun.set(id, c),
-        onDelta: (t) => send('cc:delta', { text: t }),
-        onTool: (name, input) => send('cc:tool', { label: cc.toolLabel({ name, input }) }),
-        onLimit: (info) => { lastLimit = { ...info, at: Date.now() }; win && win.webContents.send('plan:limit', lastLimit); } });
-    }
-    send('cc:done', { text: full });
-    return { ok: true };
-  } catch (e) {
-    const err = (e.code || e.message) === 'NO_CLAUDE' ? 'Não achei o Claude Code neste PC (veja Config > Testar conexões).' : e.killed ? 'Parado.' : e.message;
-    send('cc:error', { error: err });
-    return { ok: false, error: err };
-  } finally {
-    ccRun.delete(id);
-    setTimeout(() => { ccSig = ''; ccScan(); }, 400);
-  }
-});
-ipcMain.handle('cc:stop', (_e, id) => {
-  const c = ccRun.get(id); if (!c) return false;
-  try { if (process.platform === 'win32' && c.pid) require('child_process').spawn('taskkill', ['/pid', String(c.pid), '/t', '/f'], { windowsHide: true }); else c.kill(); } catch {}
-  return true;
-});
-ipcMain.handle('cc:folder', (_e, id) => { const x = ccList.find(y => y.id === id); if (x && x.cwd) shell.openPath(x.cwd); return !!x; });
-
 // ---------- voz (Whisper local) ----------
 const voiceRoot = () => path.join(dataDir(), 'whisper');
 ipcMain.handle('voice:status', () => MOCK ? { ready: true, label: 'modo teste', model: 'small' } : voice.status(voiceRoot(), DATA.settings.voiceModel));
@@ -889,7 +823,7 @@ else {
     createTray();
     applyAutostart();
     globalShortcut.register(HOTKEY, () => toggle());
-    setInterval(ccScan, 5000); setTimeout(ccScan, 1500);
+    
     startDragWatch();
     let lastEye = '';
     setInterval(() => {

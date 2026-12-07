@@ -976,7 +976,7 @@
   $('#barChips').addEventListener('click', (e) => {
     const c = e.target.closest('[data-chip]'); if (!c) return;
     e.stopPropagation();
-    if (c.dataset.chip === 'cc') { const w = (window.CCLIST || []).find(x => x.status === 'working'); api.expand('chat'); go('chat'); if (w) window.openCC(w.id); return; }
+    if (c.dataset.chip === 'aprovar') { api.expand('demandas'); go('demandas'); return; }
     if (!['rec', 'music'].includes(c.dataset.chip)) return;
     const t = c.dataset.chip === 'rec' ? 't:reuniao' : 't:musica'; api.expand(t); go(t);
   });

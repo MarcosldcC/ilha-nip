@@ -44,11 +44,11 @@
     $('#whConnectBtn').textContent = s.connected ? 'Trocar token' : 'Conectar';
     $('#whSyncBtn').hidden = !s.connected;
     $('#whDisconnectBtn').hidden = !s.connected;
+    $('#whOpts').hidden = !s.connected; $('#whLocked').hidden = !!s.connected; $('#whSteps').hidden = !!s.connected;
   }
   window.whFillCfg = async () => {
     WH.status = await api.whStatus();
     $('#whUrl').value = WH.status.url || WH.status.defaultUrl || '';
-    $('#whToken').value = '';
     $('#whPull').checked = WH.status.pullDone; $('#whPush').checked = WH.status.pushDone;
     $('#whCaptureChk').checked = !!WH.status.captureNotes; $('#whNotesChk').checked = !!WH.status.sendNotes; $('#whAgendaChk').checked = !!WH.status.sendAgenda; $('#whTimeChk').checked = !!WH.status.sendTime; $('#whNotifyChk').checked = WH.status.notify !== false;
     renderConn();
@@ -89,16 +89,23 @@
     if (!/^https?:\/\//i.test(base)) base = 'https://' + base;
     try { api.openExternal(new URL('/app/configuracoes?aba=integracoes', base).toString()); } catch { msg('Confira o endereço do WorkHub.'); }
   });
-  $('#whConnectBtn').addEventListener('click', async () => {
-    const b = $('#whConnectBtn'); b.disabled = true; msg('Conectando…');
+  // erros ficam na tela até a pessoa mexer de novo (não somem em 5 s)
+  const stick = (t) => { $('#whMsg').textContent = t; };
+  async function connect() {
+    const b = $('#whConnectBtn'); b.disabled = true; stick('Conectando…');
     const r = await api.whConnect({ url: $('#whUrl').value, token: $('#whToken').value });
     b.disabled = false;
-    if (r.error) { msg(r.error); return; }
+    if (r.error) { stick(r.error); return { error: r.error }; }
     WH.status = r.status; WH.ctx = r.context; $('#whToken').value = '';
     const n = (r.context.workspaces || []).reduce((a, w) => a + (w.projects || []).filter(p => p.canCreateTasks).length, 0);
-    msg(`Pronto! ${n} projeto${n === 1 ? '' : 's'} ${n === 1 ? 'disponível' : 'disponíveis'} para criar tasks.`);
-    renderConn(); window.refreshDemands && window.refreshDemands();
-  });
+    const t = `Conectado! ${n} projeto${n === 1 ? '' : 's'} ${n === 1 ? 'disponível' : 'disponíveis'} para criar tasks. Escolha abaixo para onde vão.`;
+    msg(t); renderConn(); fillAuto(); window.refreshDemands && window.refreshDemands();
+    return { ok: true, text: t };
+  }
+  $('#whConnectBtn').addEventListener('click', connect);
+  $('#whToken').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); connect(); } });
+  // "Salvar configurações" com token colado também conecta (antes apagava o campo)
+  window.whConnectPending = () => (($('#whToken').value || '').trim() ? connect() : null);
   $('#whDisconnectBtn').addEventListener('click', async () => {
     WH.status = await api.whDisconnect(); WH.ctx = null; renderConn(); msg('Desconectado. As demandas continuam com o link das tasks.');
     window.refreshDemands && window.refreshDemands();
