@@ -202,6 +202,7 @@
         <div class="focus-side">
           <label class="lbl" for="focusDemand">Focando em</label>
           <select id="focusDemand"><option value="">Nada específico</option></select>
+          <p class="hint" id="focusWhHint" hidden>Ao terminar o bloco, o tempo vai para as horas da task no WorkHub.</p>
           <div class="row">
             <button class="btn primary" id="focusStart">Começar</button>
             <button class="btn" id="focusReset">Zerar</button>
@@ -495,9 +496,11 @@
           <div class="checks">
             <label><input type="checkbox" id="whPull"> Quando a task for concluída no WorkHub, marcar a demanda como feita aqui</label>
             <label><input type="checkbox" id="whPush"> Quando eu concluir a demanda aqui, concluir a task no WorkHub</label>
-            <label><input type="checkbox" id="whNotesChk"> Quando eu escrever nas Observações de uma demanda ligada, mandar o texto novo como nota da task <span class="muted">(quem vê a task no WorkHub vê a nota)</span></label>
-            <label><input type="checkbox" id="whCaptureChk"> Mandar o que eu anotar ("anota: …") também para a Caixa de entrada do WorkHub</label>
-            <label><input type="checkbox" id="whAgendaChk"> Copiar minha agenda (Outlook/Google) para o meu Pessoal no WorkHub <span class="muted">(só você vê)</span></label>
+            <label><input type="checkbox" id="whNotesChk"> <span>Quando eu escrever nas Observações de uma demanda ligada, mandar o texto novo como nota da task <span class="muted">(quem vê a task no WorkHub vê a nota)</span></span></label>
+            <label><input type="checkbox" id="whCaptureChk"> <span>Mandar o que eu anotar ("anota: …") também para a Caixa de entrada do WorkHub</span></label>
+            <label><input type="checkbox" id="whTimeChk"> <span>Quando eu terminar um bloco de foco numa task do WorkHub, lançar o tempo nas horas da task</span></label>
+            <label><input type="checkbox" id="whNotifyChk"> <span>Mostrar as notificações do WorkHub no Windows <span class="muted">(clicar abre as notificações)</span></span></label>
+            <label><input type="checkbox" id="whAgendaChk"> <span>Copiar minha agenda (Outlook/Google) para o meu Pessoal no WorkHub <span class="muted">(só você vê)</span></span></label>
           </div>
           <div class="sec-foot"><button class="btn primary" type="button" id="whConnectBtn">Conectar</button><button class="btn" type="button" id="whSyncBtn" hidden>Sincronizar agora</button><button class="link sm" type="button" id="whDisconnectBtn" hidden>Desconectar</button><span class="muted" id="whMsg" role="status"></span></div>
         </section>

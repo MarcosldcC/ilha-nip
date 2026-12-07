@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('ilha', {
   whMine: () => ipcRenderer.invoke('wh:mine'),
   whCapture: (o) => ipcRenderer.invoke('wh:capture', o),
   onWhMine: on('wh:mine'),
+  whLogTime: (o) => ipcRenderer.invoke('wh:logTime', o),
+  whMeetingNote: (o) => ipcRenderer.invoke('wh:meetingNote', o),
   saveSettings: (s) => ipcRenderer.invoke('settings:save', s),
   testEngine: () => ipcRenderer.invoke('engine:test'),
   checkUpdate: () => ipcRenderer.invoke('update:check'),

@@ -897,7 +897,7 @@ else {
     extrasHandle = extras.register({ ipcMain, clipboard, shell, net: require('electron').net, Notification, globalShortcut, safeStorage, getWin: () => win, getData: () => DATA, saveData, setMode, getMode: () => mode, dataDir,
       claudeRun: (o) => claude(o), MOCK, PR, prof, uid, warmVoice: () => { if (!MOCK) voice.warm(voiceRoot(), DATA.settings.voiceModel); },
       extraEvents: () => (workhubHandle ? workhubHandle.agendaEvents() : []) });
-    workhubHandle = workhub.register({ ipcMain, net: require('electron').net, safeStorage, getWin: () => win, getData: () => DATA, saveData, dataDir, MOCK, onMeetings: () => extrasHandle && extrasHandle.republish() });
+    workhubHandle = workhub.register({ ipcMain, net: require('electron').net, safeStorage, getWin: () => win, getData: () => DATA, saveData, dataDir, MOCK, onMeetings: () => extrasHandle && extrasHandle.republish(), Notification, openExternal: (u) => { if (/^https:\/\//i.test(u)) shell.openExternal(u); } });
     // áudio do PC (loopback) para gravar reuniões, sem janela de escolha
     require('electron').session.defaultSession.setDisplayMediaRequestHandler((_req, cb) => {
       desktopCapturer.getSources({ types: ['screen'] }).then(src => cb(src[0] ? { video: src[0], audio: 'loopback' } : {})).catch(() => cb({}));

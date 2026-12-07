@@ -867,8 +867,8 @@ function renderFocus() {
   $('#focusPrg').style.strokeDashoffset = String(326.7 * (1 - F.left / F.total));
   $('#focusState').textContent = F.running ? 'focando' : F.left < F.total ? 'pausado' : 'pronto';
   $('#focusStart').textContent = F.running ? 'Pausar' : F.left < F.total ? 'Continuar' : 'Começar';
-  const dsel = S.demands.find(d => d.id === $('#focusDemand').value);
-  $('#tfSub').textContent = F.running ? (dsel ? dsel.titulo : `${Math.ceil(F.left / 60)} min restantes`) : 'Um toque e começa';
+  const dsel = focusTarget();
+  $('#tfSub').textContent = F.running ? (dsel ? dsel.title : `${Math.ceil(F.left / 60)} min restantes`) : 'Um toque e começa';
   $('.t-foco').classList.toggle('running', F.running);
   $('#tfPlay').innerHTML = F.running ? '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
   const bt = $('#barTimer'); bt.hidden = !F.running && F.left === F.total; bt.textContent = fmt(F.left);
@@ -884,7 +884,10 @@ function toggleFocus() {
       clearInterval(F.t); F.running = false; F.left = F.total;
       const c = (S.meta.focusDay === today() ? S.meta.focusCount : 0) + 1;
       S.meta = await api.setMeta({ focusDay: today(), focusCount: c });
-      api.notify('Bloco de foco concluído', 'Levanta, toma uma água. Depois marca o que avançou.');
+      const tgt = focusTarget(), end = Date.now();
+      let logged = false;
+      if (tgt && tgt.taskId && window.WH_TIME) logged = !!(await api.whLogTime({ taskId: tgt.taskId, startedAt: new Date(end - F.total * 1000).toISOString(), endedAt: new Date(end).toISOString(), notes: 'Bloco de foco no ' + botName() }).catch(() => null) || {}).queued;
+      api.notify('Bloco de foco concluído', logged ? `${Math.round(F.total / 60)} min lançados nas horas de "${tgt.title}" no WorkHub.` : 'Levanta, toma uma água. Depois marca o que avançou.');
     }
     renderFocus();
   }, 1000);
@@ -894,12 +897,29 @@ function setFocusMinutes(m) { clearInterval(F.t); F.running = false; F.total = F
 $('#focusStart').addEventListener('click', toggleFocus);
 $('#focusReset').addEventListener('click', () => setFocusMinutes(F.total / 60));
 $$('.presets .chip-btn').forEach(b => b.addEventListener('click', () => setFocusMinutes(+b.dataset.min)));
-$('#focusDemand').addEventListener('change', renderFocus);
+$('#focusDemand').addEventListener('change', () => { renderFocus(); renderFocusSelect(); });
+// Em que o foco está: demanda (com task do WorkHub ligada, se houver) ou uma task minha do WorkHub ("wh:<id>").
+function focusTarget() {
+  const v = $('#focusDemand').value;
+  if (!v) return null;
+  if (v.startsWith('wh:')) { const t = ((window.WH_MINE || {}).tasks || []).find(x => x.id === v.slice(3)); return t ? { title: t.title, taskId: t.id } : null; }
+  const d = S.demands.find(x => x.id === v);
+  if (!d) return null;
+  return { title: d.titulo, taskId: d.workhub && d.workhub.taskId && !d.workhub.gone ? d.workhub.taskId : '' };
+}
 function renderFocusSelect() {
   const sel = $('#focusDemand'); const cur = sel.value;
-  sel.innerHTML = '<option value="">Nada específico</option>' + sortDemands(S.demands.filter(d => d.status !== 'feito')).map(d => `<option value="${d.id}">${esc(d.titulo)}</option>`).join('');
+  const open = sortDemands(S.demands.filter(d => d.status !== 'feito'));
+  const linked = new Set(open.map(d => d.workhub && d.workhub.taskId).filter(Boolean));
+  const wh = window.WH_TIME ? ((window.WH_MINE || {}).tasks || []).filter(t => !linked.has(t.id)).slice(0, 40) : [];
+  sel.innerHTML = '<option value="">Nada específico</option>'
+    + (open.length ? '<optgroup label="Demandas">' + open.map(d => `<option value="${esc(d.id)}">${esc(d.titulo)}${window.WH_TIME && d.workhub && d.workhub.taskId && !d.workhub.gone ? ' · WorkHub' : ''}</option>`).join('') + '</optgroup>' : '')
+    + (wh.length ? '<optgroup label="Minhas tasks do WorkHub">' + wh.map(t => `<option value="wh:${esc(t.id)}">${esc(t.title)}</option>`).join('') + '</optgroup>' : '');
   sel.value = cur;
+  if (sel.value !== cur) sel.value = '';
+  const hint = $('#focusWhHint'); if (hint) { const t = focusTarget(); hint.hidden = !(window.WH_TIME && t && t.taskId); }
 }
+window.renderFocusSelect = renderFocusSelect;
 
 // ---------- prazos importantes (vêm do perfil) ----------
 const fmtD = (iso) => { const [y, m, d] = String(iso).split('-'); return `${d}/${m}/${y}`; };

@@ -1,8 +1,8 @@
 {
-  "version": "1.23.0",
+  "version": "1.24.0",
   "minShell": 1,
-  "date": "2026-12-07T17:59:29.075Z",
-  "notes": "WorkHub parte 2: suas tasks no Seu dia, reuniões do WorkHub na agenda, e opcionais: anota: na Caixa de entrada, observações como nota da task e agenda do Outlook no Pessoal",
+  "date": "2026-12-07T18:20:49.474Z",
+  "notes": "WorkHub: foco vira horas na task, notificações do WorkHub no Windows e nota direto na ata da reunião",
   "files": [
     {
       "path": "assets/icon.png",
@@ -30,11 +30,11 @@
     },
     {
       "path": "main.js",
-      "sha256": "6f74f054ca2339345f971c0266279ca280d76382d3613b991cd7563b725f0122"
+      "sha256": "ac30f8283a045511796f10530d20e4a670e48b75b314270f12cd5ac81e652c67"
     },
     {
       "path": "preload.js",
-      "sha256": "554953db800753281d6d3aa6a50d8ba0443c44089ddaf170d124a4aa2cad3168"
+      "sha256": "a7a6157a53fb765f5c573ac9ec5832f022ba9416fc81664ced6ec9faff88e8fe"
     },
     {
       "path": "profile.js",
@@ -46,7 +46,7 @@
     },
     {
       "path": "renderer/app.js",
-      "sha256": "7d324b6ffa489fc5c3c0627e1a011abb27e71bee1b06e72ce598f8f11693a345"
+      "sha256": "088ed2120def2608ffcaea555e622e6c3c8910a152c7a37fdb658beaca8ab014"
     },
     {
       "path": "renderer/calc.js",
@@ -54,15 +54,15 @@
     },
     {
       "path": "renderer/extras.js",
-      "sha256": "8ed632c39ad97f950bc480541f59be79004f841e7ab0bb58c08345cf99451005"
+      "sha256": "c26a9886e41c556025b6e728bb0ee9dada628ba6ba245d7c3ccb2b31f0c75cad"
     },
     {
       "path": "renderer/index.html",
-      "sha256": "f310ec2296c3daccf905eddba79b4e3198cde1c2567cb05c82096c50f8ea3fb0"
+      "sha256": "825bff971a6063f61534e4f622261198e75f5b17222c77f6b111575e8aad5f62"
     },
     {
       "path": "renderer/style.css",
-      "sha256": "d2180109aef68265322bf4603971efb9ddcd28ba9a396eb872e659b437043536"
+      "sha256": "6727cb608ce918e7aa70a541f5aac2c8ea838d911bc4645dc0bb2472b192b254"
     },
     {
       "path": "renderer/tools.js",
@@ -102,7 +102,7 @@
     },
     {
       "path": "renderer/workhub.js",
-      "sha256": "8bfb746acc72ce212ce79f92455d127e7aa66b70b79f0c1973029e51e074ce93"
+      "sha256": "fbf4dc72068cd888089e33da88d592aae3d8be0063951623c60668174451f3f9"
     },
     {
       "path": "tools.js",
@@ -118,7 +118,7 @@
     },
     {
       "path": "workhub.js",
-      "sha256": "72da0bd450acd7ca8062cac070ad2cd9f21f8ba53ef61b1ac037adad3420aac0"
+      "sha256": "959ed43a4e023c5ec73f47d2d0c84ccd3170803a32fc101be1324ab84ff42c32"
     }
   ]
 }

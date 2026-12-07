@@ -51,8 +51,8 @@
     const now = Date.now();
     $('#agToday').textContent = dayLabel(now).replace('Hoje · ', '').replace(/^./, c => c.toUpperCase());
     const today = AG.events.filter(e => !e.allDay && sod(e.start) === sod());
-    $('#agInfo').textContent = AG.calendars.length ? (today.length ? `${today.length} reuni${today.length > 1 ? 'ões' : 'ão'} hoje` : 'nenhuma reunião hoje') + (AG.at ? ` · atualizado ${hm(AG.at)}` : '') : '';
-    if (!AG.calendars.length) {
+    $('#agInfo').textContent = AG.calendars.length || AG.events.length ? (today.length ? `${today.length} reuni${today.length > 1 ? 'ões' : 'ão'} hoje` : 'nenhuma reunião hoje') + (AG.at ? ` · atualizado ${hm(AG.at)}` : '') : '';
+    if (!AG.calendars.length && !AG.events.length) {
       $('#agList').innerHTML = `<div class="ag-empty"><b>Conecte sua agenda</b><span class="muted">Suas reuniões do Outlook ou do Google aparecem aqui, na pílula e com aviso antes de começar. É só colar o link do calendário.</span><button class="btn primary" type="button" id="agStart">Conectar agenda</button></div>`;
       $('#agStart').addEventListener('click', () => { $('#agCfg').hidden = false; renderCfg(); });
       return;
@@ -72,7 +72,7 @@
           <div class="ev-t">${e.allDay ? '<span class="ev-all">dia todo</span>' : `<b>${hm(e.start)}</b><span>${hm(e.end)}</span>`}</div>
           <div class="ev-b"><div class="ev-title">${esc(e.title)}</div>
             <div class="ev-sub">${live ? '<span class="ev-now">agora</span>' : soon ? `<span class="ev-soon">em ${inMin(e.start - now)}</span>` : ''}${e.via ? `<span>${esc(e.via)}</span>` : e.location ? `<span>${esc(e.location)}</span>` : ''}${AG.calendars.length > 1 ? `<span class="muted">${esc(c.name || '')}</span>` : ''}</div></div>
-          <div class="ev-acts">${live ? '<button class="btn sm" data-ea="end" type="button" title="A reunião já acabou: tirar da pílula">Encerrar</button>' : ''}${e.link && !past ? `<button class="btn sm ${live || soon ? 'primary' : ''}" data-ea="join" type="button" title="Abrir ${esc(e.via || 'link')}">${ICON.join}Entrar</button>` : ''}${!e.allDay && !past ? `<button class="icon-btn sm" data-ea="rec" type="button" title="Gravar e transcrever esta reunião">${ICON.rec}</button>` : ''}${!e.allDay ? `<button class="icon-btn sm" data-ea="note" type="button" title="Criar nota da reunião">${ICON.note}</button>` : ''}</div>
+          <div class="ev-acts">${live ? '<button class="btn sm" data-ea="end" type="button" title="A reunião já acabou: tirar da pílula">Encerrar</button>' : ''}${e.link && !past ? `<button class="btn sm ${live || soon ? 'primary' : ''}" data-ea="join" type="button" title="Abrir ${esc(e.via || 'link')}">${ICON.join}Entrar</button>` : ''}${!e.allDay && !past ? `<button class="icon-btn sm" data-ea="rec" type="button" title="Gravar e transcrever esta reunião">${ICON.rec}</button>` : ''}${!e.allDay ? `<button class="icon-btn sm" data-ea="note" type="button" title="${e.cal === 'workhub' ? 'Escrever na ata da reunião (WorkHub)' : 'Criar nota da reunião'}" aria-label="${e.cal === 'workhub' ? 'Escrever na ata da reunião' : 'Criar nota da reunião'}">${ICON.note}</button>` : ''}</div>
         </div>`;
       }).join('');
       return `<div class="ag-day"><div class="ag-dh">${esc(dayLabel(k))}</div>${rows || '<div class="muted ag-none">Nada marcado</div>'}</div>`;
@@ -84,11 +84,40 @@
       if (b.dataset.ea === 'end') { endMeeting(e.id); return; }
       if (b.dataset.ea === 'join') api.agendaJoin(e.link);
       if (b.dataset.ea === 'rec') { go('t:reuniao'); window.meetStartWith && window.meetStartWith(e.title); }
+      if (b.dataset.ea === 'note' && e.cal === 'workhub') { whMinutesNote(b.closest('.ev'), e); return; }
       if (b.dataset.ea === 'note') {
         const txt = `${e.title} — ${new Date(e.start).toLocaleDateString('pt-BR')}\n\nPauta:\n- \n\nDecisões:\n- \n\nPróximos passos:\n- `;
         api.noteSave({ text: txt }).then((n) => { go('t:notas'); window.openNote && window.openNote(n.id); });
       }
     }));
+  }
+  // Reunião do WorkHub: a nota vai para o fim das anotações da ata (aparece para quem vê a reunião).
+  function whMinutesNote(row, e) {
+    const open = row.querySelector('.ev-note');
+    if (open) { open.remove(); return; }
+    const box = document.createElement('div');
+    box.className = 'ev-note';
+    box.innerHTML = `<label class="lbl" for="evNoteTxt">Nota para a ata de "${esc(e.title)}"</label>
+      <textarea id="evNoteTxt" rows="3" maxlength="4000" placeholder="O que foi combinado, decidido ou pendente…"></textarea>
+      <div class="row"><button class="btn sm primary" type="button" data-n="send">Enviar para a ata</button><button class="btn sm" type="button" data-n="local">Só nota local</button><span class="hint" role="status" aria-live="polite"></span></div>`;
+    row.appendChild(box);
+    const ta = box.querySelector('textarea'), st = box.querySelector('[role=status]'), send = box.querySelector('[data-n=send]');
+    ta.focus();
+    box.addEventListener('click', (ev) => ev.stopPropagation());
+    box.querySelector('[data-n=local]').addEventListener('click', () => {
+      const txt = `${e.title} — ${new Date(e.start).toLocaleDateString('pt-BR')}\n\n${ta.value.trim()}`;
+      api.noteSave({ text: txt }).then((n) => { go('t:notas'); window.openNote && window.openNote(n.id); });
+    });
+    send.addEventListener('click', async () => {
+      const text = ta.value.trim();
+      if (!text) { st.textContent = 'Escreva a nota primeiro.'; ta.focus(); return; }
+      send.disabled = true; st.textContent = 'Enviando…';
+      const r = await api.whMeetingNote({ meetingId: e.id, text }).catch(() => ({ error: 'Não consegui falar com o WorkHub.' }));
+      send.disabled = false;
+      if (r && r.ok) { ta.value = ''; st.textContent = 'Enviada para a ata.'; setTimeout(() => box.remove(), 1500); }
+      else st.textContent = (r && r.error) || 'Não deu para enviar.';
+    });
+    ta.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) send.click(); if (ev.key === 'Escape') box.remove(); });
   }
   function renderCfg() {
     const box = $('#agCfg');

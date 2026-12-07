@@ -45,7 +45,7 @@ const MOCK_CTX = {
 };
 
 function register(ctx) {
-  const { ipcMain, net, safeStorage, getWin, getData, saveData, dataDir, MOCK, onMeetings } = ctx;
+  const { ipcMain, net, safeStorage, getWin, getData, saveData, dataDir, MOCK, onMeetings, Notification, openExternal } = ctx;
   const D = () => getData();
   const tokenFile = () => path.join(dataDir(), 'ilha-workhub.bin');
   const send = (ch, p) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, p); };
@@ -119,12 +119,15 @@ function register(ctx) {
         { id: 'mt-3', title: 'Planejar evento de março', status: 'todo', priority: 'low', dueAt: null, workspaceName: 'Equipe B', projectName: 'Operação', isPersonal: false, url: DEFAULT_URL + '/app/projetos/operacao/tasks?task=mt-3' },
       ] };
     }
-    if (route.startsWith('/api/integrations/v1/meetings')) {
+    if (route.startsWith('/api/integrations/v1/meetings?') && method === 'GET') {
       const at = new Date(); at.setHours(at.getHours() + 2, 0, 0, 0);
       return { meetings: [{ id: 'mm-1', title: 'Alinhamento do Projeto Alfa', startsAt: at.toISOString(), endsAt: new Date(at.getTime() + 30 * 60000).toISOString(), location: null, meetingUrl: 'https://teams.microsoft.com/l/meetup-join/exemplo', workspaceName: 'Equipe A', projectName: 'Projeto Alfa', fromCalendar: false, url: DEFAULT_URL + '/app/projetos/alfa/reunioes/mm-1' }] };
     }
     if (route === '/api/integrations/v1/capture' && method === 'POST') { (global.__whMockCaptures ||= []).push(body); return { id: 'cap-' + (body.clientId || '').slice(0, 8) }; }
     if (/^\/api\/integrations\/v1\/tasks\/[^/]+\/notes$/.test(route) && method === 'POST') { (global.__whMockNotes ||= []).push({ route, body }); return { id: 'n-1' }; }
+    if (/^\/api\/integrations\/v1\/tasks\/[^/]+\/time$/.test(route) && method === 'POST') { (global.__whMockTime ||= []).push({ route, body }); return { id: 'te-1', created: true }; }
+    if (route.startsWith('/api/integrations/v1/notifications')) { const since = new URL('http://x' + route).searchParams.get('since') || ''; return { notifications: (global.__whMockNotifs || []).filter(n => n.createdAt > since) }; }
+    if (/^\/api\/integrations\/v1\/meetings\/[^/]+\/notes$/.test(route) && method === 'POST') { (global.__whMockMeetingNotes ||= []).push({ route, body }); return { id: 'mm-1', minutesVersion: 2 }; }
     if (route === '/api/integrations/v1/calendar' && method === 'PUT') { global.__whMockCalendar = body; return { upserted: body.events.length, cancelled: 0 }; }
     throw Object.assign(new Error('rota simulada desconhecida'), { status: 404 });
   }
@@ -143,6 +146,9 @@ function register(ctx) {
     captureNotes: D().settings.whCapture === true,
     sendNotes: D().settings.whNotes === true,
     pendingCaptures: (W().captureQueue || []).length,
+    sendTime: D().settings.whTime === true,
+    notify: D().settings.whNotify !== false,
+    pendingTime: (W().timeQueue || []).length,
     sideErr: W().sideErr || '',
   });
 
@@ -204,18 +210,51 @@ function register(ctx) {
     W().agendaSig = sig; W().agendaAt = Date.now();
   }
 
-  async function sideSync() {
-    const q = (W().captureQueue ||= []);
+  // Fila genérica: envia em ordem. Inválido (400/403/404) descarta; erro do servidor (5xx) descarta só depois de 5 tentativas;
+  // sem internet, token recusado (401) ou limite (429) nunca descarta: para e tenta na próxima sincronização.
+  async function drain(key, post) {
+    const q = (W()[key] ||= []);
     while (q.length) {
       const c = q[0];
-      try { await api('POST', '/api/integrations/v1/capture', { title: c.title, description: c.description ? String(c.description).slice(0, 10000) : null, clientId: c.clientId }); }
+      try { await post(c); }
       catch (e) {
-        // inválida (400/403) ou falhando sempre: descarta para não travar a fila; sem internet (sem status) tenta depois
         c.tries = (c.tries || 0) + 1;
-        if (e.status !== 400 && e.status !== 403 && !(e.status && c.tries >= 5)) { saveData(); throw e; }
+        if (![400, 403, 404].includes(e.status) && !(e.status >= 500 && c.tries >= 5)) { saveData(); throw e; }
       }
       q.shift(); saveData();
     }
+  }
+
+  // Notificações do WorkHub viram notificação do Windows. Na 1ª vez só marca a base (não despeja o histórico).
+  let notifying = false;
+  async function pullNotifications() {
+    if (notifying || D().settings.whNotify === false || !getToken() || !W().user) return;
+    notifying = true;
+    try {
+      if (!W().notifSince) { W().notifSince = new Date().toISOString(); saveData(); return; }
+      const r = await api('GET', '/api/integrations/v1/notifications?since=' + encodeURIComponent(W().notifSince));
+      const seen = new Set(W().notifSeen || []);
+      const fresh = (r.notifications || []).filter(n => n && n.id && !seen.has(n.id)).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+      if (!fresh.length) return;
+      W().notifSeen = [...seen, ...fresh.map(n => n.id)].slice(-300);
+      W().notifSince = fresh[fresh.length - 1].createdAt || W().notifSince;
+      saveData();
+      if (!Notification || !Notification.isSupported()) return;
+      const open = () => { if (openExternal) openExternal(baseUrl() + '/app/notificacoes'); };
+      const show = (title, body) => { const n = new Notification({ title, body, silent: false }); n.on('click', open); n.show(); };
+      fresh.slice(-3).forEach(n => show('WorkHub · ' + String(n.title || 'Novidade').slice(0, 120), String(n.body || '').slice(0, 200)));
+      if (fresh.length > 3) show('WorkHub', `Mais ${fresh.length - 3} notificações. Clique para ver todas.`);
+    } finally { notifying = false; }
+  }
+
+  async function sideSync() {
+    // Cada fila isolada: uma travada não segura a outra. 401 interrompe tudo (conexão é limpa em sync()).
+    let first = null;
+    const step = async (fn) => { try { await fn(); } catch (e) { if (e.status === 401) throw e; first = first || e; } };
+    await step(() => drain('timeQueue', (c) => api('POST', `/api/integrations/v1/tasks/${encodeURIComponent(c.taskId)}/time`, { startedAt: c.startedAt, endedAt: c.endedAt, notes: c.notes || undefined })));
+    await step(() => drain('captureQueue', (c) => api('POST', '/api/integrations/v1/capture', { title: c.title, description: c.description ? String(c.description).slice(0, 10000) : null, clientId: c.clientId })));
+    await step(() => pullNotifications());
+    if (first && !first.status) throw first; // sem internet: não adianta seguir
     await pushObservations();
     const [t, m] = await Promise.all([api('GET', '/api/integrations/v1/me/tasks'), api('GET', '/api/integrations/v1/meetings?days=7')]);
     W().mine = (t.tasks || []).slice(0, 200);
@@ -224,6 +263,7 @@ function register(ctx) {
     send('wh:mine', pub());
     if (onMeetings) onMeetings();
     await pushAgenda();
+    if (first) throw first; // mostra o erro da fila (limite, servidor) depois de sincronizar o resto
   }
 
   async function sync() {
@@ -279,6 +319,7 @@ function register(ctx) {
   }
   function scheduleSync(ms = 2500) { clearTimeout(syncTimer); syncTimer = setTimeout(() => { sync().catch(() => {}); }, ms); }
   const loop = setInterval(() => { sync().catch(() => {}); }, SYNC_EVERY);
+  const notifyLoop = setInterval(() => { pullNotifications().catch(() => {}); }, 2 * 60 * 1000);
   setTimeout(() => { sync().catch(() => {}); }, 20000);
 
   // ---------- IPC ----------
@@ -319,6 +360,8 @@ function register(ctx) {
     if (typeof p.sendAgenda === 'boolean') { s.whAgenda = p.sendAgenda; W().agendaSig = ''; if (p.sendAgenda) scheduleSync(800); }
     if (typeof p.captureNotes === 'boolean') s.whCapture = p.captureNotes;
     if (typeof p.sendNotes === 'boolean') s.whNotes = p.sendNotes;
+    if (typeof p.sendTime === 'boolean') s.whTime = p.sendTime;
+    if (typeof p.notify === 'boolean') { s.whNotify = p.notify; if (p.notify) W().notifSince = ''; }
     saveData();
     return status();
   });
@@ -374,6 +417,27 @@ function register(ctx) {
   ipcMain.handle('wh:mine', () => pub());
   ipcMain.handle('wh:capture', (_e, { title, description } = {}) => capture(title, description));
 
+  // Bloco de foco concluído -> apontamento de horas na task (fila; idempotente pelo início no servidor).
+  ipcMain.handle('wh:logTime', (_e, { taskId, startedAt, endedAt, notes } = {}) => {
+    const s0 = Date.parse(startedAt), e0 = Date.parse(endedAt);
+    if (D().settings.whTime !== true || !getToken() || !W().user) return { queued: false };
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(String(taskId || '')) || !isFinite(s0) || !isFinite(e0) || e0 - s0 < 60000 || e0 - s0 > 12 * 3600000) return { queued: false };
+    (W().timeQueue ||= []).push({ taskId: String(taskId), startedAt: new Date(s0).toISOString(), endedAt: new Date(e0).toISOString(), notes: String(notes || '').slice(0, 500) });
+    W().timeQueue = W().timeQueue.slice(-200);
+    saveData(); scheduleSync(800);
+    return { queued: true };
+  });
+
+  // Nota da reunião (agenda do Bit) -> fim das anotações da ata no WorkHub. Direto, com resposta na hora.
+  ipcMain.handle('wh:meetingNote', async (_e, { meetingId, text } = {}) => {
+    const id = String(meetingId || '').replace(/^wh:/, ''), t = String(text || '').trim();
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) return { error: 'Reunião inválida.' };
+    if (!t) return { error: 'Escreva a nota.' };
+    if (t.length > 4000) return { error: 'Nota grande demais (até 4000 caracteres).' };
+    try { await api('POST', `/api/integrations/v1/meetings/${encodeURIComponent(id)}/notes`, { text: t }); return { ok: true }; }
+    catch (e) { if (e.status === 401) { W().user = null; saveData(); } return { error: e.status === 403 ? 'Sem permissão para escrever na ata dessa reunião.' : friendly(e) }; }
+  });
+
   ipcMain.handle('wh:last', () => W().last || null);
   ipcMain.handle('wh:favs', (_e, favs) => {
     if (Array.isArray(favs)) { W().favs = favs.slice(0, 12); saveData(); }
@@ -406,7 +470,7 @@ function register(ctx) {
     onDemandChanged(d, patch) {
       if (patch && 'status' in patch && d && d.workhub && d.workhub.taskId && !d.workhub.gone) scheduleSync(1500);
     },
-    cleanup() { clearInterval(loop); clearTimeout(syncTimer); },
+    cleanup() { clearInterval(loop); clearInterval(notifyLoop); clearTimeout(syncTimer); },
     status,
   };
 }

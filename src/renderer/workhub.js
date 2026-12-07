@@ -29,6 +29,8 @@
 
   // ---------- Config > WorkHub ----------
   function renderConn() {
+    const tOn = !!(WH.status && WH.status.connected && WH.status.sendTime);
+    if (tOn !== !!window.WH_TIME) { window.WH_TIME = tOn; window.renderFocusSelect && window.renderFocusSelect(); }
     const s = WH.status || {};
     const box = $('#whConn'); if (!box) return;
     if (s.connected) {
@@ -46,7 +48,7 @@
     $('#whUrl').value = WH.status.url || WH.status.defaultUrl || '';
     $('#whToken').value = '';
     $('#whPull').checked = WH.status.pullDone; $('#whPush').checked = WH.status.pushDone;
-    $('#whCaptureChk').checked = !!WH.status.captureNotes; $('#whNotesChk').checked = !!WH.status.sendNotes; $('#whAgendaChk').checked = !!WH.status.sendAgenda;
+    $('#whCaptureChk').checked = !!WH.status.captureNotes; $('#whNotesChk').checked = !!WH.status.sendNotes; $('#whAgendaChk').checked = !!WH.status.sendAgenda; $('#whTimeChk').checked = !!WH.status.sendTime; $('#whNotifyChk').checked = WH.status.notify !== false;
     renderConn();
   };
   const msg = (t) => { $('#whMsg').textContent = t; if (t) setTimeout(() => { if ($('#whMsg').textContent === t) $('#whMsg').textContent = ''; }, 5000); };
@@ -79,12 +81,14 @@
   $('#whPush').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ pushDone: e.target.checked }); });
   $('#whNotesChk').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ sendNotes: e.target.checked }); });
   $('#whCaptureChk').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ captureNotes: e.target.checked }); });
+  $('#whTimeChk').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ sendTime: e.target.checked }); renderConn(); });
+  $('#whNotifyChk').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ notify: e.target.checked }); });
   $('#whAgendaChk').addEventListener('change', async (e) => { WH.status = await api.whPrefs({ sendAgenda: e.target.checked }); msg(e.target.checked ? 'Sua agenda vai para o Pessoal do WorkHub na próxima sincronização.' : 'Agenda não será mais copiada.'); });
 
   // Minhas tasks do WorkHub (para o "Seu dia")
   window.WH_MINE = { tasks: [], meetings: [], at: 0 };
-  api.onWhMine((m) => { window.WH_MINE = m || window.WH_MINE; window.renderToday && window.renderToday(); });
-  api.whMine().then((m) => { if (m) { window.WH_MINE = m; window.renderToday && window.renderToday(); } }).catch(() => {});
+  api.onWhMine((m) => { window.WH_MINE = m || window.WH_MINE; window.renderToday && window.renderToday(); window.renderFocusSelect && window.renderFocusSelect(); });
+  api.whMine().then((m) => { if (m) { window.WH_MINE = m; window.renderToday && window.renderToday(); window.renderFocusSelect && window.renderFocusSelect(); } }).catch(() => {});
 
   api.onWhStatus((s) => { WH.status = s; renderConn(); });
   api.onWhDemands((demands) => { S.demands = demands; window.refreshDemands && window.refreshDemands(); });
