@@ -1,8 +1,8 @@
 {
-  "version": "1.25.0",
+  "version": "1.25.1",
   "minShell": 1,
-  "date": "2026-12-07T23:02:16.386Z",
-  "notes": "Sai a lista de sessões do Claude Code no PC. WorkHub: conectar ficou mais fácil (aceita token com texto em volta, Salvar também conecta, passo no assistente de boas-vindas), aprovação de demandas mais visível e mensagens mais claras.",
+  "date": "2026-12-07T23:44:46.635Z",
+  "notes": "Barra lateral com o nome de cada tela; modelos aparecem como Rápido, Equilibrado e Forte; menos termos técnicos.",
   "files": [
     {
       "path": "assets/icon.png",
@@ -42,7 +42,7 @@
     },
     {
       "path": "renderer/app.js",
-      "sha256": "90133de850a7742ae9ea565d5b5565f195f972764b97b9a28a50adaf8be5cb27"
+      "sha256": "25b2abfb208804390d0b4aedc7ef1a44c09466b4e827ab3f118569632ad94ce8"
     },
     {
       "path": "renderer/calc.js",
@@ -58,7 +58,7 @@
     },
     {
       "path": "renderer/style.css",
-      "sha256": "79db866f716a51f9da527a9c8b095d6805d3fbcf939bda0da0e53df5e62343d8"
+      "sha256": "04e5fea1b9865829d95220a51b53b1858a2b48a7af217b2217b697b993a17408"
     },
     {
       "path": "renderer/tools.js",

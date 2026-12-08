@@ -41,11 +41,12 @@ const botName = () => ((typeof S !== 'undefined' && S.profile && S.profile.bot) 
 const isGptUI = () => ((typeof S !== 'undefined' && S.settings) || {}).ai === 'chatgpt';
 const aiName = () => (isGptUI() ? 'ChatGPT' : 'Claude');
 const fastName = () => (isGptUI() ? 'ChatGPT' : 'Haiku');
-const LBL = { claude: { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus' }, chatgpt: { haiku: 'Rápido', sonnet: 'Equilibrado', opus: 'Forte' } };
+// nomes simples na tela; o nome técnico (Haiku/Sonnet/Opus) só aparece em Config > Inteligência
+const LBL = { claude: { haiku: 'Rápido', sonnet: 'Equilibrado', opus: 'Forte' }, chatgpt: { haiku: 'Rápido', sonnet: 'Equilibrado', opus: 'Forte' } };
 const MODEL_LABEL = new Proxy({}, { get: (_t, k) => LBL[isGptUI() ? 'chatgpt' : 'claude'][k] });
 function applyAiLabels() {
   const g = isGptUI();
-  const sub = g ? { haiku: 'Raciocínio leve, gasta pouco', sonnet: 'Bom para quase tudo', opus: 'Pensa mais, gasta mais' } : { haiku: 'Rápido, gasta pouco', sonnet: 'Equilibrado', opus: 'O mais forte, gasta mais' };
+  const sub = g ? { haiku: 'Raciocínio leve, gasta pouco', sonnet: 'Bom para quase tudo', opus: 'Pensa mais, gasta mais' } : { haiku: 'Gasta pouco do seu plano', sonnet: 'Bom para quase tudo', opus: 'Pensa mais, gasta mais' };
   $$('#nsModel button').forEach(b => { b.innerHTML = `<b>${MODEL_LABEL[b.dataset.v]}</b><small>${sub[b.dataset.v]}</small>`; });
   $$('#meetModel option').forEach(o => { o.textContent = MODEL_LABEL[o.value]; });
   const w = { haiku: g ? 'Rápido (gasta pouco)' : 'Haiku (rápido, gasta pouco)', sonnet: g ? 'Equilibrado' : 'Sonnet (mais caprichado)', opus: g ? 'Forte (gasta mais)' : 'Opus (pesado)' };
@@ -57,7 +58,7 @@ function applyAiLabels() {
   syncAiFields();
 }
 function syncAiFields() { const v = ($('#cfgAi') || {}).value || (isGptUI() ? 'chatgpt' : 'claude'); $$('#cs-ai [data-ai]').forEach(x => { x.hidden = x.dataset.ai !== v; }); }
-const STAGE_LABEL = { pesquisando: 'Pesquisando na web…', lendo: 'Lendo uma página…', classificando: 'JEV classificando…', separando: 'Separando demandas…', priorizando: 'JEV priorizando…', escrevendo: 'Escrevendo…' };
+const STAGE_LABEL = { pesquisando: 'Pesquisando na web…', lendo: 'Lendo uma página…', classificando: 'Classificando…', separando: 'Separando demandas…', priorizando: 'Priorizando…', escrevendo: 'Escrevendo…' };
 
 // ---------- utilidades ----------
 const esc = (t) => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -210,6 +211,9 @@ const IC = {
 };
 window.IC = IC;
 
+// ---------- nome curto embaixo de cada ícone da barra lateral (a dica completa continua no mouse) ----------
+const NAV_L = { home: 'Início', chat: 'Copiloto', demandas: 'Demandas', foco: 'Foco', 't:agenda': 'Agenda', 't:arquivos': 'Arquivos', 't:notas': 'Notas', 't:calc': 'Calcular', 't:clip': 'Copiados', 't:texto': 'Reescrever', 't:cofre': 'Cofre', 't:reuniao': 'Reunião', 't:musica': 'Música' };
+$$('.nav button[data-tab]').forEach(b => { const l = NAV_L[b.dataset.tab]; if (!l) return; const sp = document.createElement('span'); sp.className = 'nav-l'; sp.textContent = l; b.appendChild(sp); b.setAttribute('aria-label', b.dataset.tip || l); });
 // ---------- dica flutuante (nome da tela ao passar o mouse nos ícones) ----------
 (() => {
   const tip = document.createElement('div'); tip.className = 'tipf'; tip.hidden = true; document.body.appendChild(tip);
@@ -650,7 +654,7 @@ window.assistSend = assistSend;
 function renderEngine() {
   const e = S.engine || {}, b = $('#engBadge'); if (!b) return;
   const haiku = e.jev && e.jev !== 'ok';
-  b.textContent = haiku ? fastName() : `JEV + ${aiName()}`;
+  b.textContent = aiName();
   b.className = 'eng' + (haiku ? ' haiku' : '');
   b.title = haiku ? `${e.reason || ''} Classificação e prioridade estão com o ${fastName()} (seu plano).`.trim() : `O JEV classifica e prioriza; o ${aiName()} escreve.`;
   const st = $('#cfgEngineSt'); if (st) st.textContent = e.jev === 'ok' ? 'JEV funcionando.' : e.jev === 'down' ? `${e.reason} Tento o JEV de novo às ${new Date(e.until).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.` : e.reason || '';
